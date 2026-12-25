@@ -199,6 +199,18 @@ main {
 .marks i.hi { color: var(--accent-ink); background: var(--accent); font-weight: 800; }
 .marks i.cut { color: var(--cell); background: var(--bad); font-weight: 800; }
 .marks i.key { font-weight: 800; background: var(--same); }
+/* A symbol is picked out: its marks grow, the rest step back. */
+.marks.focus i:not(.hi) { opacity: 0.3; }
+.marks i.hi { position: relative; z-index: 1; transform: scale(1.35); }
+/* Grow inwards from the edge slots, so the cell does not clip them. */
+.marks i:nth-child(4n + 1) { transform-origin: left; }
+.marks i:nth-child(4n) { transform-origin: right; }
+.marks i:nth-child(-n + 4) { transform-origin: top; }
+.marks i:nth-child(n + 13) { transform-origin: bottom; }
+.marks i:first-child { transform-origin: top left; }
+.marks i:nth-child(4) { transform-origin: top right; }
+.marks i:nth-child(13) { transform-origin: bottom left; }
+.marks i:last-child { transform-origin: bottom right; }
 
 /* Small boards: glyphs as large as a slot allows. */
 @container (max-width: 560px) {

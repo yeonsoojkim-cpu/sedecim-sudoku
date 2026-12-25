@@ -71,7 +71,7 @@
 
   /* ---------- rendering ---------- */
   function marksHtml(mask, cut, key, hi) {
-    let html = '<span class="marks">';
+    let html = '<span class="' + (hi && mask ? 'marks focus' : 'marks') + '">';
     for (let d = 0; d < 16; d++) {
       const bit = 1 << d;
       if (!(mask & bit)) html += '<i></i>';
@@ -108,6 +108,8 @@
     const selValue = selected >= 0 ? game.values[selected] : 0;
     const match = (quick && armed) || selValue || spotlight;
     $('quick').setAttribute('aria-pressed', quick);
+    /* Pencilling is tentative: no row, column or box tint, which reads like a placed symbol. */
+    const pencilling = notesMode || (selected >= 0 && !selValue && game.notes[selected]);
 
     for (let i = 0; i < E.CELLS; i++) {
       const el = cells[i];
@@ -118,7 +120,7 @@
         if (overlay.pattern.has(i)) cls += ' pattern';
         else if (overlay.unit.has(i)) cls += ' unit';
         if (overlay.target.has(i)) cls += ' target';
-      } else if (selected >= 0 && i !== selected && E.PEERS[selected].includes(i)) cls += ' peer';
+      } else if (!pencilling && selected >= 0 && i !== selected && E.PEERS[selected].includes(i)) cls += ' peer';
       if (match && v === match) cls += ' same';
       if (i === selected) cls += ' selected';
       if (conflicts.has(i)) cls += ' conflict';
