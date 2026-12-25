@@ -2,7 +2,9 @@
 
 A sixteen-by-sixteen sudoku (4×4 boxes, symbols 1–9 and A–G) that runs straight from disk. No server, no build step, no dependencies.
 
-**To play: double-click `index.html`.** Any current Chrome, Edge, Firefox or Safari will do. It was tested in a Chromium browser.
+**Play online: https://yeonsoojkim-cpu.github.io/sedecim-sudoku/** · English and 한국어 (the 한 / EN button, or add `?lang=ko` to the link).
+
+**To play offline: double-click `index.html`.** Any current Chrome, Edge, Firefox or Safari will do. It was tested in a Chromium browser.
 
 ![Desktop, dark theme](docs/desktop-dark.png)
 
@@ -46,6 +48,7 @@ index.html      page
 css/style.css   layout and themes
 js/engine.js    solver, logical rater, hints, generator
 js/game.js      moves, notes, undo, saving
+js/i18n.js      English and Korean text
 js/ui.js        rendering, input, worker, timer
 tests/          bun tests
 tools/bench.js  generation timing

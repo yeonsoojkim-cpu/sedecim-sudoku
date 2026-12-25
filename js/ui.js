@@ -7,6 +7,8 @@
   const $ = (id) => document.getElementById(id);
   const SAVE_KEY = 'sedecim.save';
   const PREFS_KEY = 'sedecim.prefs';
+  const I = window.SedecimText;
+  const t = I.t;
 
   const store = {
     get(key) {
@@ -138,7 +140,7 @@
       const noted = notesMode && selected >= 0 && game.notes[selected] & (1 << (v - 1));
       b.className = (left[v] <= 0 ? 'complete ' : '') + (noted || (!notesMode && match === v) ? 'on' : '');
       b.lastChild.textContent = left[v] > 0 ? left[v] : '';
-      b.setAttribute('aria-label', E.SYMBOLS[v - 1] + ', ' + left[v] + ' left');
+      b.setAttribute('aria-label', t('left', { symbol: E.SYMBOLS[v - 1], n: left[v] }));
     }
     $('keypad').classList.toggle('noting', notesMode);
     $('notes').setAttribute('aria-pressed', notesMode);
@@ -149,7 +151,7 @@
     const filled = game.values.reduce((n, v) => n + (v ? 1 : 0), 0);
     $('filled').textContent = filled + ' / 256';
     $('filled-bar').style.width = (filled / 2.56) + '%';
-    $('puzzle-label').textContent = E.LEVELS[game.level].name + ' · #' + game.number;
+    $('puzzle-label').textContent = I.levelName(E.LEVELS[game.level]) + ' · #' + game.number;
     renderInspector();
     renderTimer();
   }
@@ -157,17 +159,17 @@
   function renderInspector() {
     const box = $('inspect');
     if (selected < 0) {
-      box.textContent = 'Select a cell';
+      box.textContent = t('selectCell');
       return;
     }
     let text = E.cellName(selected) + ' · ';
     const v = game.values[selected];
-    if (v) text += (game.puzzle[selected] ? 'given ' : 'your ') + '<b>' + E.SYMBOLS[v - 1] + '</b>';
+    if (v) text += t(game.puzzle[selected] ? 'given' : 'yours') + ' ' + '<b>' + E.SYMBOLS[v - 1] + '</b>';
     else if (game.notes[selected]) {
       const list = [];
       for (let d = 0; d < 16; d++) if (game.notes[selected] & (1 << d)) list.push(E.SYMBOLS[d]);
-      text += 'notes <b>' + list.join(' ') + '</b>';
-    } else text += 'empty';
+      text += t('notesWord') + ' <b>' + list.join(' ') + '</b>';
+    } else text += t('empty');
     box.innerHTML = text;
   }
 
@@ -210,7 +212,7 @@
     paused = value;
     $('pause-cover').hidden = !paused;
     $('pause').textContent = paused ? '▶' : '❚❚';
-    $('pause').setAttribute('aria-label', paused ? 'Resume' : 'Pause');
+    $('pause').setAttribute('aria-label', t(paused ? 'resume' : 'pause'));
     if (paused) {
       closeHint();
       save();
@@ -304,13 +306,13 @@
       wrong = new Set(mistakes);
       selected = mistakes[0];
       say(mistakes.length === 1
-        ? 'Before a hint: ' + E.cellName(mistakes[0]) + ' is wrong. Erase it and try again.'
-        : 'Before a hint: ' + mistakes.length + ' entries are wrong (marked red).');
+        ? t('oneWrongHint', { cell: E.cellName(mistakes[0]) })
+        : t('manyWrongHint', { n: mistakes.length }));
       render();
       return reveal();
     }
     const chain = E.hintChain(game.values);
-    if (!chain) return say('No logical step found from here.');
+    if (!chain) return say(t('noStep'));
     game.hints++;
     hint = { chain, index: 0 };
     say('');
@@ -320,13 +322,9 @@
 
   function showHintStep() {
     const step = hint.chain[hint.index];
-    const last = hint.index === hint.chain.length - 1;
     $('hint-panel').hidden = false;
-    $('hint-title').textContent = E.TECHNIQUES[step.tech].name;
-    $('hint-count').textContent = 'Step ' + (hint.index + 1) + ' of ' + hint.chain.length;
-    $('hint-text').textContent = E.describe(step);
+    writeHint();
     $('hint-back').disabled = hint.index === 0;
-    $('hint-next').textContent = last ? 'Place ' + E.SYMBOLS[step.places[0][1]] : 'Next';
     selected = -1;
     spotlight = 0;
     render();
@@ -337,6 +335,15 @@
     } else if (matchMedia('(max-width: 940px)').matches) {
       $('board-scroll').scrollIntoView({ block: 'nearest' });
     }
+  }
+
+  function writeHint() {
+    const step = hint.chain[hint.index];
+    $('hint-title').textContent = I.technique(E, step.tech);
+    $('hint-count').textContent = t('step', { i: hint.index + 1, n: hint.chain.length });
+    $('hint-text').textContent = I.describe(E, step);
+    $('hint-next').textContent =
+      hint.index === hint.chain.length - 1 ? t('place', { symbol: E.SYMBOLS[step.places[0][1]] }) : t('next');
   }
 
   function closeHint(redraw) {
@@ -374,7 +381,7 @@
     if (!playable()) return;
     closeHint();
     wrong = new Set(game.mistakes());
-    say(wrong.size ? wrong.size + (wrong.size === 1 ? ' wrong entry.' : ' wrong entries.') : 'No mistakes so far.');
+    say(wrong.size === 1 ? t('wrongOne') : wrong.size ? t('wrongMany', { n: wrong.size }) : t('noMistakes'));
     render();
   }
 
@@ -388,8 +395,8 @@
     if (record) prefs.best[key] = time;
     store.set(PREFS_KEY, prefs);
     $('win-text').textContent =
-      E.LEVELS[game.level].name + ' #' + game.number + ' in ' + clock(time) +
-      (game.hints ? ' with ' + game.hints + (game.hints === 1 ? ' hint.' : ' hints.') : record ? '. New best time!' : '.');
+      t('win', { level: I.levelName(E.LEVELS[game.level]), number: game.number, time: clock(time) }) +
+      (game.hints === 1 ? t('winHint') : game.hints ? t('winHints', { n: game.hints }) : t(record ? 'winBest' : 'winEnd'));
     $('win-dialog').returnValue = '';
     $('win-dialog').showModal();
     confetti();
@@ -500,18 +507,18 @@
     $('start').disabled = true;
     $('generating').hidden = false;
     $('gen-bar').style.width = '0';
-    $('gen-text').textContent = 'Building a puzzle…';
+    $('gen-text').textContent = t('building');
     try {
       const data = await requestPuzzle(level, number, (p) => {
         $('gen-bar').style.width = Math.round(p.fraction * 100) + '%';
-        $('gen-text').textContent = 'Candidate ' + p.attempt + ': removing clues and checking the logic…';
+        $('gen-text').textContent = t('candidate', { n: p.attempt });
       });
       if (mine !== request) return;
       begin(createGame(E, data));
       $('new-dialog').close();
       setHash();
     } catch (err) {
-      if (mine === request) $('gen-text').textContent = 'Could not build that puzzle. Try another number.';
+      if (mine === request) $('gen-text').textContent = t('buildFailed');
     } finally {
       if (mine === request) $('start').disabled = false;
     }
@@ -550,7 +557,7 @@
   for (const level of E.LEVELS.slice(1)) {
     const label = document.createElement('label');
     label.innerHTML =
-      '<input type="radio" name="level" value="' + level.id + '"><b>' + level.name + '</b><span>' + level.needs + '</span><em></em>';
+      '<input type="radio" name="level" value="' + level.id + '"><b></b><span></span><em></em>';
     $('levels').appendChild(label);
   }
 
@@ -560,7 +567,7 @@
     for (const input of document.querySelectorAll('input[name=level]')) {
       input.checked = Number(input.value) === level;
       const best = prefs.best[input.value];
-      input.parentNode.lastChild.textContent = best ? 'best ' + clock(best) : '';
+      input.parentNode.lastChild.textContent = best ? t('best', { time: clock(best) }) : '';
     }
     $('number').value = preset ? preset.number : '';
     $('generating').hidden = true;
@@ -633,7 +640,7 @@
   $('zoom').addEventListener('click', () => {
     const on = $('board-scroll').classList.toggle('zoomed');
     $('zoom').setAttribute('aria-pressed', on);
-    $('zoom').textContent = on ? 'Zoom out' : 'Zoom in';
+    $('zoom').textContent = t(on ? 'zoomOut' : 'zoomIn');
     reveal();
   });
 
@@ -698,8 +705,49 @@
     if (wanted && !(game && game.level === wanted.level && game.number === wanted.number)) openNewGame(wanted);
   });
 
+  /* ---------- language ---------- */
+  function applyLanguage() {
+    document.documentElement.lang = I.lang;
+    document.title = t('title');
+    const each = (attr, fn) => document.querySelectorAll('[' + attr + ']').forEach((el) => fn(el, t(el.getAttribute(attr))));
+    each('data-i18n', (el, s) => (el.textContent = s));
+    each('data-i18n-html', (el, s) => (el.innerHTML = s));
+    each('data-i18n-title', (el, s) => (el.title = s));
+    each('data-i18n-label', (el, s) => el.setAttribute('aria-label', s));
+    each('data-i18n-placeholder', (el, s) => (el.placeholder = s));
+    for (const input of document.querySelectorAll('input[name=level]')) {
+      const level = E.LEVELS[input.value];
+      const [, name, needs, best] = input.parentNode.childNodes;
+      name.textContent = I.levelName(level);
+      needs.textContent = I.levelNeeds(level);
+      if (best.textContent) best.textContent = t('best', { time: clock(prefs.best[input.value]) });
+    }
+    const other = I.lang === 'ko' ? 'English' : '한국어';
+    $('lang').textContent = I.lang === 'ko' ? 'EN' : '한';
+    $('lang').title = other;
+    $('lang').setAttribute('aria-label', other);
+    $('lang-new').textContent = other;
+    $('pause').setAttribute('aria-label', t(paused ? 'resume' : 'pause'));
+    $('zoom').textContent = t($('board-scroll').classList.contains('zoomed') ? 'zoomOut' : 'zoomIn');
+    $('puzzle-label').textContent = t('subtitle');
+    say('');
+    if (hint) writeHint();
+    if (game) render();
+    else renderInspector();
+  }
+  function toggleLanguage() {
+    I.lang = prefs.lang = I.lang === 'ko' ? 'en' : 'ko';
+    store.set(PREFS_KEY, prefs);
+    applyLanguage();
+  }
+  $('lang').addEventListener('click', toggleLanguage);
+  $('lang-new').addEventListener('click', toggleLanguage);
+
   /* ---------- start ---------- */
   applyTheme();
+  /* ?lang=ko wins, then the saved choice, then the browser's language */
+  I.lang = new URLSearchParams(location.search).get('lang') || prefs.lang || (/^ko\b/i.test(navigator.language) ? 'ko' : 'en');
+  applyLanguage();
   const saved = loadGame(E, store.get(SAVE_KEY));
   const wanted = puzzleFromHash();
   if (saved) {

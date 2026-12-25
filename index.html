@@ -18,11 +18,12 @@
     </div>
   </div>
   <div class="status">
-    <span id="timer" aria-label="Elapsed time">00:00</span>
-    <button id="pause" class="icon" title="Pause (P)" aria-label="Pause">❚❚</button>
-    <button id="theme" class="icon" title="Switch theme" aria-label="Switch theme">◐</button>
-    <button id="help" class="icon" title="How to play" aria-label="How to play">?</button>
-    <button id="new" class="primary">New game</button>
+    <span id="timer" aria-label="Elapsed time" data-i18n-label="timer">00:00</span>
+    <button id="pause" class="icon" title="Pause (P)" aria-label="Pause" data-i18n-title="pauseTitle">❚❚</button>
+    <button id="theme" class="icon" title="Switch theme" aria-label="Switch theme" data-i18n-title="theme" data-i18n-label="theme">◐</button>
+    <button id="help" class="icon" title="How to play" aria-label="How to play" data-i18n-title="help" data-i18n-label="help">?</button>
+    <button id="lang" class="icon lang" type="button">한</button>
+    <button id="new" class="primary" data-i18n="newGame">New game</button>
   </div>
 </header>
 
@@ -31,17 +32,17 @@
     <div class="board-frame">
       <div class="board-scroll" id="board-scroll">
         <div class="board-size">
-          <div id="board" role="grid" aria-label="16 by 16 sudoku board"></div>
+          <div id="board" role="grid" aria-label="16 by 16 sudoku board" data-i18n-label="boardLabel"></div>
         </div>
       </div>
       <div id="pause-cover" class="cover" hidden>
-        <p>Paused</p>
-        <button class="primary" id="resume">Resume</button>
+        <p data-i18n="paused">Paused</p>
+        <button class="primary" id="resume" data-i18n="resume">Resume</button>
       </div>
     </div>
     <div class="inspector">
       <span id="inspect">Select a cell</span>
-      <button id="zoom" class="chip" aria-pressed="false">Zoom in</button>
+      <button id="zoom" class="chip" data-i18n="zoomIn" aria-pressed="false">Zoom in</button>
     </div>
   </section>
 
@@ -50,26 +51,26 @@
       <div class="hint-head">
         <strong id="hint-title"></strong>
         <span id="hint-count"></span>
-        <button id="hint-close" class="icon small" aria-label="Close hint">✕</button>
+        <button id="hint-close" class="icon small" aria-label="Close hint" data-i18n-label="closeHint">✕</button>
       </div>
       <p id="hint-text"></p>
       <div class="hint-actions">
-        <button id="hint-back">Back</button>
+        <button id="hint-back" data-i18n="back">Back</button>
         <button id="hint-next" class="primary">Next</button>
       </div>
     </div>
 
-    <div id="keypad" aria-label="Symbols"></div>
+    <div id="keypad" aria-label="Symbols" data-i18n-label="symbols"></div>
 
     <div class="tools">
-      <button id="undo" title="Undo (Ctrl+Z)"><b>↶</b>Undo</button>
-      <button id="redo" title="Redo (Ctrl+Y)"><b>↷</b>Redo</button>
-      <button id="erase" title="Erase (Delete)"><b>⌫</b>Erase</button>
-      <button id="notes" title="Pencil mode (N)" aria-pressed="false"><b>✎</b>Notes</button>
-      <button id="auto" title="Fill in all candidates"><b>▦</b>Auto notes</button>
-      <button id="wipe" title="Remove all pencil marks"><b>▢</b>Clear notes</button>
-      <button id="check" title="Mark wrong entries"><b>✓</b>Check</button>
-      <button id="hint" title="Explain the next move (H)"><b>✦</b>Hint</button>
+      <button id="undo" data-i18n-title="undoTitle" title="Undo (Ctrl+Z)"><b>↶</b><span data-i18n="undo">Undo</span></button>
+      <button id="redo" data-i18n-title="redoTitle" title="Redo (Ctrl+Y)"><b>↷</b><span data-i18n="redo">Redo</span></button>
+      <button id="erase" data-i18n-title="eraseTitle" title="Erase (Delete)"><b>⌫</b><span data-i18n="erase">Erase</span></button>
+      <button id="notes" data-i18n-title="notesTitle" title="Pencil mode (N)" aria-pressed="false"><b>✎</b><span data-i18n="notes">Notes</span></button>
+      <button id="auto" data-i18n-title="autoTitle" title="Fill in all candidates"><b>▦</b><span data-i18n="auto">Auto notes</span></button>
+      <button id="wipe" data-i18n-title="wipeTitle" title="Remove all pencil marks"><b>▢</b><span data-i18n="wipe">Clear notes</span></button>
+      <button id="check" data-i18n-title="checkTitle" title="Mark wrong entries"><b>✓</b><span data-i18n="check">Check</span></button>
+      <button id="hint" data-i18n-title="hintTitle" title="Explain the next move (H)"><b>✦</b><span data-i18n="hint">Hint</span></button>
     </div>
     <p id="message" role="status"></p>
     <div class="progress-line"><span id="filled"></span><div class="bar"><i id="filled-bar"></i></div></div>
@@ -78,28 +79,28 @@
 
 <dialog id="new-dialog">
   <form method="dialog">
-    <h2>New game</h2>
+    <div class="dialog-head"><h2 data-i18n="newGame">New game</h2><button type="button" id="lang-new" class="chip">한국어</button></div>
     <div id="levels"></div>
-    <label class="number">Puzzle number
-      <input id="number" type="number" min="1" max="999999999" inputmode="numeric" placeholder="random">
+    <label class="number"><span data-i18n="puzzleNumber">Puzzle number</span>
+      <input id="number" type="number" min="1" max="999999999" inputmode="numeric" placeholder="random" data-i18n-placeholder="random">
     </label>
-    <p class="muted">The same level and number always give the same puzzle.</p>
+    <p class="muted" data-i18n="sameNumber">The same level and number always give the same puzzle.</p>
     <div id="generating" hidden>
       <div class="bar"><i id="gen-bar"></i></div>
       <p id="gen-text" aria-live="polite"></p>
     </div>
     <div class="dialog-actions">
-      <button value="cancel" id="cancel-new">Cancel</button>
-      <button type="button" id="start" class="primary">Start</button>
+      <button value="cancel" id="cancel-new" data-i18n="cancel">Cancel</button>
+      <button type="button" id="start" class="primary" data-i18n="start">Start</button>
     </div>
   </form>
 </dialog>
 
 <dialog id="help-dialog">
   <form method="dialog">
-    <h2>How to play</h2>
-    <p>Fill the grid so every row, column and 4×4 box holds each of the sixteen symbols <b>1–9</b> and <b>A–G</b> exactly once. Every puzzle has one solution and can be solved by logic alone.</p>
-    <table>
+    <h2 data-i18n="help">How to play</h2>
+    <p data-i18n-html="helpRules">Fill the grid so every row, column and 4×4 box holds each of the sixteen symbols <b>1–9</b> and <b>A–G</b> exactly once. Every puzzle has one solution and can be solved by logic alone.</p>
+    <table data-i18n-html="helpTable">
       <tr><th>Move</th><td>Arrow keys, click or tap</td></tr>
       <tr><th>Enter symbol</th><td>1–9, A–G, or the keypad</td></tr>
       <tr><th>Pencil mark</th><td>Shift + symbol, or N for notes mode</td></tr>
@@ -107,19 +108,19 @@
       <tr><th>Undo / redo</th><td>Ctrl+Z / Ctrl+Y</td></tr>
       <tr><th>Hint · Pause</th><td>H · P</td></tr>
     </table>
-    <p class="muted">On small screens pencil marks show as dots: a dot's position in the cell stands for its symbol (1 2 3 4 along the top, D E F G along the bottom). Select the cell to read them below the board, or use Zoom.</p>
-    <div class="dialog-actions"><button class="primary">Got it</button></div>
+    <p class="muted" data-i18n-html="helpPhone">On small screens pencil marks show as dots: a dot's position in the cell stands for its symbol (1 2 3 4 along the top, D E F G along the bottom). Select the cell to read them below the board, or use Zoom.</p>
+    <div class="dialog-actions"><button class="primary" data-i18n="gotIt">Got it</button></div>
   </form>
 </dialog>
 
 <dialog id="win-dialog">
   <form method="dialog">
     <div class="trophy" aria-hidden="true">★</div>
-    <h2>Solved!</h2>
+    <h2 data-i18n="solved">Solved!</h2>
     <p id="win-text"></p>
     <div class="dialog-actions">
-      <button value="close">Admire the grid</button>
-      <button value="new" class="primary">Another puzzle</button>
+      <button value="close" data-i18n="admire">Admire the grid</button>
+      <button value="new" class="primary" data-i18n="another">Another puzzle</button>
     </div>
   </form>
 </dialog>
@@ -128,6 +129,7 @@
 <noscript>This game needs JavaScript.</noscript>
 
 <script src="js/engine.js"></script>
+<script src="js/i18n.js"></script>
 <script src="js/game.js"></script>
 <script src="js/ui.js"></script>
 </body>

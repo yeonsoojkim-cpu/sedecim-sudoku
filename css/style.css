@@ -364,3 +364,8 @@ th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line
   .cell.flash { animation: none; }
   .bar i { transition: none; }
 }
+
+/* language switch, and Korean wraps between words */
+.icon.lang { font-weight: 700; font-size: 13px; }
+.dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+:lang(ko) { word-break: keep-all; }
