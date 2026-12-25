@@ -32,6 +32,8 @@
   let selected = -1;
   let spotlight = 0; // symbol highlighted when no filled cell is selected
   let notesMode = false;
+  let quick = !!prefs.quick; // pick a symbol first, then tap cells
+  let armed = 0; // the symbol being placed in quick mode
   let paused = false;
   let hint = null; // { chain, index }
   let wrong = new Set();
@@ -68,7 +70,10 @@
 
   /* ---------- rendering ---------- */
   function marksHtml(mask, cut, key, hi) {
-    let html = '<span class="marks">';
+    let count = 0;
+    for (let d = 0; d < 16; d++) if (mask & (1 << d)) count++;
+    /* small boards show only the pencilled symbols, as large as their number allows */
+    let html = '<span class="marks n' + (count <= 4 ? 2 : count <= 9 ? 3 : 4) + '">';
     for (let d = 0; d < 16; d++) {
       const bit = 1 << d;
       if (!(mask & bit)) html += '<i></i>';
@@ -103,7 +108,8 @@
     const conflicts = game.conflicts();
     const overlay = hintOverlay();
     const selValue = selected >= 0 ? game.values[selected] : 0;
-    const match = selValue || spotlight;
+    const match = (quick && armed) || selValue || spotlight;
+    $('quick').setAttribute('aria-pressed', quick);
 
     for (let i = 0; i < E.CELLS; i++) {
       const el = cells[i];
@@ -138,7 +144,7 @@
     for (let v = 1; v <= 16; v++) {
       const b = keys[v - 1];
       const noted = notesMode && selected >= 0 && game.notes[selected] & (1 << (v - 1));
-      b.className = (left[v] <= 0 ? 'complete ' : '') + (noted || (!notesMode && match === v) ? 'on' : '');
+      b.className = (left[v] <= 0 ? 'complete ' : '') + ((quick && armed ? armed === v : noted || (!notesMode && match === v)) ? 'on' : '');
       b.lastChild.textContent = left[v] > 0 ? left[v] : '';
       b.setAttribute('aria-label', t('left', { symbol: E.SYMBOLS[v - 1], n: left[v] }));
     }
@@ -158,6 +164,10 @@
 
   function renderInspector() {
     const box = $('inspect');
+    if (quick && armed && selected < 0) {
+      box.innerHTML = t('armed', { symbol: '<b>' + E.SYMBOLS[armed - 1] + '</b>' });
+      return;
+    }
     if (selected < 0) {
       box.textContent = t('selectCell');
       return;
@@ -247,6 +257,15 @@
   function enter(v, forceNote) {
     if (!game || paused) return;
     closeHint();
+    if (quick) {
+      armed = armed === v ? 0 : v;
+      selected = -1;
+      spotlight = 0;
+      return render();
+    }
+    put(v, forceNote);
+  }
+  function put(v, forceNote) {
     if (selected < 0 || game.puzzle[selected] || game.done) {
       spotlight = spotlight === v ? 0 : v;
       if (selected >= 0 && game.values[selected] !== spotlight) selected = -1;
@@ -364,7 +383,7 @@
     selected = cell;
     const keep = notesMode;
     notesMode = false;
-    enter(d + 1, false);
+    put(d + 1, false);
     notesMode = keep;
     render();
     reveal();
@@ -527,6 +546,7 @@
   function begin(next) {
     game = next;
     selected = -1;
+    armed = 0;
     spotlight = 0;
     wrong = new Set();
     notesMode = false;
@@ -609,7 +629,25 @@
     const el = e.target.closest('.cell');
     if (!el || !game) return;
     closeHint();
-    select(Number(el.dataset.i));
+    const i = Number(el.dataset.i);
+    select(i);
+    if (!quick || !armed || !playable()) return;
+    if (game.puzzle[i]) {
+      armed = game.puzzle[i];
+      return render();
+    }
+    put(armed, false);
+    render();
+  });
+  $('quick').addEventListener('click', () => {
+    quick = prefs.quick = !quick;
+    store.set(PREFS_KEY, prefs);
+    armed = 0;
+    selected = -1;
+    spotlight = 0;
+    say(quick ? t('quickHint') : '');
+    render();
+    renderInspector();
   });
   $('new').addEventListener('click', () => openNewGame());
   $('help').addEventListener('click', () => {

@@ -200,15 +200,18 @@ main {
 .marks i.cut { color: var(--cell); background: var(--bad); font-weight: 800; border-radius: 2px; padding: 0 1px; }
 .marks i.key { color: var(--ink); font-weight: 800; }
 
-/* Cells too small for text: each pencil mark becomes a dot whose position names it. */
+/* Small boards: list only the pencilled symbols, bigger the fewer there are. */
 @container (max-width: 560px) {
-  .marks i { font-size: 0; width: 66%; aspect-ratio: 1; border-radius: 50%; }
-  .marks i:not(:empty) { background: var(--muted); }
-  .marks i.hi { background: var(--accent); width: 100%; }
-  .marks i.cut { background: var(--bad); width: 100%; }
-  .marks i.key { background: var(--ink); width: 90%; }
+  .marks { inset: 0; color: var(--ink); font-weight: 600; grid-template-rows: none; grid-auto-rows: min-content; align-content: space-evenly; }
+  .marks i:empty { display: none; }
+  .marks.n2 { grid-template-columns: repeat(2, 1fr); font-size: 2.8cqw; }
+  .marks.n3 { grid-template-columns: repeat(3, 1fr); font-size: 1.85cqw; }
+  .marks.n4 { grid-template-columns: repeat(4, 1fr); font-size: 1.4cqw; }
+  .marks i.cut { padding: 0; }
   .cell { font-size: 4.3cqw; }
 }
+#board { touch-action: manipulation; }
+.inspector .chip:first-of-type { margin-left: auto; }
 
 .cover {
   position: absolute;

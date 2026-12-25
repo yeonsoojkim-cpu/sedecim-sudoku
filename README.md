@@ -40,7 +40,8 @@ A level plus a puzzle number always gives the same puzzle. Enter the number unde
 - **Hint** names the technique, explains it and highlights the cells involved. Where a placement depends on eliminations, it walks through them one step at a time.
 - **Auto notes** fills in every candidate. Placing a symbol removes that mark from its row, column and box.
 - **Check** marks wrong entries. Clashes are highlighted as you type.
-- On a phone, pencil marks appear as dots whose position stands for the symbol. Select a cell to read them under the board, or use **Zoom in**.
+- **Rapid entry**: pick a symbol first, then tap cell after cell (also in notes mode).
+- On a phone, cells show their pencilled symbols, smaller as there are more. Select a cell to read them under the board, or use **Zoom in**.
 - The game saves itself in the browser and pauses when you switch tabs.
 
 ## Development
