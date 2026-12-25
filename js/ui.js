@@ -332,7 +332,7 @@
       selected = (step.places[0] || step.elims[0])[0];
       reveal();
       selected = -1;
-    } else if (matchMedia('(max-width: 940px)').matches) {
+    } else if (matchMedia('(orientation: portrait) and (max-width: 1100px), (max-width: 600px)').matches) {
       $('board-scroll').scrollIntoView({ block: 'nearest' });
     }
   }

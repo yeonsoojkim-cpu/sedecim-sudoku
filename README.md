@@ -4,6 +4,8 @@ A sixteen-by-sixteen sudoku (4×4 boxes, symbols 1–9 and A–G) that runs stra
 
 **Play online: https://yeonsoojkim-cpu.github.io/sedecim-sudoku/** · English and 한국어 (the 한 / EN button, or add `?lang=ko` to the link).
 
+Works on phones, tablets and computers, upright or sideways.
+
 **To play offline: double-click `index.html`.** Any current Chrome, Edge, Firefox or Safari will do. It was tested in a Chromium browser.
 
 ![Desktop, dark theme](docs/desktop-dark.png)

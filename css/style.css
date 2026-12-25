@@ -77,7 +77,12 @@ body {
   background: var(--bg);
   color: var(--ink);
   font: 15px/1.45 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --board: min(calc(100vw - 420px), calc(100vh - 140px), 840px);
+  /* the visible height: dvh leaves out a tablet browser's toolbars */
+  --vh: 1vh;
+  --board: min(calc(100vw - 420px), calc(var(--vh) * 100 - 140px), 840px);
+}
+@supports (height: 100dvh) {
+  body { --vh: 1dvh; }
 }
 button, input { font: inherit; color: inherit; }
 button {
@@ -283,6 +288,7 @@ aside { width: 340px; flex: none; display: flex; flex-direction: column; gap: 12
 dialog {
   width: min(440px, calc(100vw - 24px));
   max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
   background: var(--panel);
   color: var(--ink);
   border: 1px solid var(--line);
@@ -319,13 +325,13 @@ th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line
 .trophy { font-size: 56px; color: #eab308; line-height: 1; }
 #confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; }
 
-/* Tablet and phone: board on top, controls below. */
-@media (max-width: 940px) {
-  body { --board: min(calc(100vw - 12px), 640px); }
+/* Upright tablets and phones: board on top, controls below. */
+@media (orientation: portrait) and (max-width: 1100px), (max-width: 600px) {
+  body { --board: min(calc(100vw - 12px), max(480px, calc(var(--vh) * 100 - 350px)), 900px); }
   header { padding: 8px 10px; }
   main { flex-direction: column; align-items: center; gap: 8px; padding: 0 6px 16px; }
   .board-area { min-width: 0; }
-  aside { width: min(100%, 640px); gap: 9px; }
+  aside { width: min(100%, max(640px, var(--board))); gap: 9px; }
   #keypad { grid-template-columns: repeat(8, 1fr); gap: 4px; }
   #keypad button { height: 48px; font-size: 20px; border-radius: 8px; }
   #keypad small { right: 3px; bottom: 1px; font-size: 9px; }
@@ -333,9 +339,21 @@ th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line
   /* Hints sit over the keypad area so the board stays visible. */
   #hint-panel { position: fixed; left: 6px; right: 6px; bottom: 6px; z-index: 5; }
 }
+/* Small screens held sideways (foldables, 7-inch tablets): still side by side, with a narrower panel. */
+@media (orientation: landscape) and (min-width: 601px) and (max-width: 940px) and (min-height: 561px) {
+  body { --board: min(calc(100vw - 298px), calc(var(--vh) * 100 - 130px)); }
+  header { padding: 8px 10px; }
+  main { gap: 12px; padding: 4px 8px 12px; }
+  .board-area { min-width: 0; }
+  aside { width: 264px; gap: 8px; }
+  #keypad { gap: 5px; }
+  #keypad button { height: 48px; font-size: 20px; }
+  .tools { gap: 4px; }
+  .tools button { font-size: 11px; white-space: normal; line-height: 1.25; }
+}
 /* Phone held sideways: board fills the height, controls sit beside it. */
 @media (orientation: landscape) and (max-height: 560px) and (max-width: 1000px) {
-  body { --board: calc(100vh - 88px); }
+  body { --board: calc(var(--vh) * 100 - 88px); }
   header { padding: 4px 10px; }
   .logo { width: 30px; height: 30px; }
   .brand p { font-size: 11px; }
