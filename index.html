@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Sedecim · 16×16 Sudoku</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%234f46e5'/%3E%3Ctext x='16' y='22' font-size='17' font-family='sans-serif' font-weight='700' text-anchor='middle' fill='white'%3E16%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header>
+  <div class="brand">
+    <span class="logo" aria-hidden="true">16</span>
+    <div>
+      <h1>Sedecim</h1>
+      <p id="puzzle-label">16×16 Sudoku</p>
+    </div>
+  </div>
+  <div class="status">
+    <span id="timer" aria-label="Elapsed time">00:00</span>
+    <button id="pause" class="icon" title="Pause (P)" aria-label="Pause">❚❚</button>
+    <button id="theme" class="icon" title="Switch theme" aria-label="Switch theme">◐</button>
+    <button id="help" class="icon" title="How to play" aria-label="How to play">?</button>
+    <button id="new" class="primary">New game</button>
+  </div>
+</header>
+
+<main>
+  <section class="board-area">
+    <div class="board-frame">
+      <div class="board-scroll" id="board-scroll">
+        <div class="board-size">
+          <div id="board" role="grid" aria-label="16 by 16 sudoku board"></div>
+        </div>
+      </div>
+      <div id="pause-cover" class="cover" hidden>
+        <p>Paused</p>
+        <button class="primary" id="resume">Resume</button>
+      </div>
+    </div>
+    <div class="inspector">
+      <span id="inspect">Select a cell</span>
+      <button id="zoom" class="chip" aria-pressed="false">Zoom in</button>
+    </div>
+  </section>
+
+  <aside>
+    <div id="hint-panel" hidden aria-live="polite">
+      <div class="hint-head">
+        <strong id="hint-title"></strong>
+        <span id="hint-count"></span>
+        <button id="hint-close" class="icon small" aria-label="Close hint">✕</button>
+      </div>
+      <p id="hint-text"></p>
+      <div class="hint-actions">
+        <button id="hint-back">Back</button>
+        <button id="hint-next" class="primary">Next</button>
+      </div>
+    </div>
+
+    <div id="keypad" aria-label="Symbols"></div>
+
+    <div class="tools">
+      <button id="undo" title="Undo (Ctrl+Z)"><b>↶</b>Undo</button>
+      <button id="redo" title="Redo (Ctrl+Y)"><b>↷</b>Redo</button>
+      <button id="erase" title="Erase (Delete)"><b>⌫</b>Erase</button>
+      <button id="notes" title="Pencil mode (N)" aria-pressed="false"><b>✎</b>Notes</button>
+      <button id="auto" title="Fill in all candidates"><b>▦</b>Auto notes</button>
+      <button id="wipe" title="Remove all pencil marks"><b>▢</b>Clear notes</button>
+      <button id="check" title="Mark wrong entries"><b>✓</b>Check</button>
+      <button id="hint" title="Explain the next move (H)"><b>✦</b>Hint</button>
+    </div>
+    <p id="message" role="status"></p>
+    <div class="progress-line"><span id="filled"></span><div class="bar"><i id="filled-bar"></i></div></div>
+  </aside>
+</main>
+
+<dialog id="new-dialog">
+  <form method="dialog">
+    <h2>New game</h2>
+    <div id="levels"></div>
+    <label class="number">Puzzle number
+      <input id="number" type="number" min="1" max="999999999" inputmode="numeric" placeholder="random">
+    </label>
+    <p class="muted">The same level and number always give the same puzzle.</p>
+    <div id="generating" hidden>
+      <div class="bar"><i id="gen-bar"></i></div>
+      <p id="gen-text" aria-live="polite"></p>
+    </div>
+    <div class="dialog-actions">
+      <button value="cancel" id="cancel-new">Cancel</button>
+      <button type="button" id="start" class="primary">Start</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="help-dialog">
+  <form method="dialog">
+    <h2>How to play</h2>
+    <p>Fill the grid so every row, column and 4×4 box holds each of the sixteen symbols <b>1–9</b> and <b>A–G</b> exactly once. Every puzzle has one solution and can be solved by logic alone.</p>
+    <table>
+      <tr><th>Move</th><td>Arrow keys, click or tap</td></tr>
+      <tr><th>Enter symbol</th><td>1–9, A–G, or the keypad</td></tr>
+      <tr><th>Pencil mark</th><td>Shift + symbol, or N for notes mode</td></tr>
+      <tr><th>Erase</th><td>Delete, Backspace or 0</td></tr>
+      <tr><th>Undo / redo</th><td>Ctrl+Z / Ctrl+Y</td></tr>
+      <tr><th>Hint · Pause</th><td>H · P</td></tr>
+    </table>
+    <p class="muted">On small screens pencil marks show as dots: a dot's position in the cell stands for its symbol (1 2 3 4 along the top, D E F G along the bottom). Select the cell to read them below the board, or use Zoom.</p>
+    <div class="dialog-actions"><button class="primary">Got it</button></div>
+  </form>
+</dialog>
+
+<dialog id="win-dialog">
+  <form method="dialog">
+    <div class="trophy" aria-hidden="true">★</div>
+    <h2>Solved!</h2>
+    <p id="win-text"></p>
+    <div class="dialog-actions">
+      <button value="close">Admire the grid</button>
+      <button value="new" class="primary">Another puzzle</button>
+    </div>
+  </form>
+</dialog>
+
+<canvas id="confetti" aria-hidden="true"></canvas>
+<noscript>This game needs JavaScript.</noscript>
+
+<script src="js/engine.js"></script>
+<script src="js/game.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>
