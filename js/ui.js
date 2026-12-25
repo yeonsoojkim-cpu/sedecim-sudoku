@@ -70,10 +70,7 @@
 
   /* ---------- rendering ---------- */
   function marksHtml(mask, cut, key, hi) {
-    let count = 0;
-    for (let d = 0; d < 16; d++) if (mask & (1 << d)) count++;
-    /* small boards show only the pencilled symbols, as large as their number allows */
-    let html = '<span class="marks n' + (count <= 4 ? 2 : count <= 9 ? 3 : 4) + '">';
+    let html = '<span class="marks">';
     for (let d = 0; d < 16; d++) {
       const bit = 1 << d;
       if (!(mask & bit)) html += '<i></i>';

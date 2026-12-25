@@ -184,30 +184,25 @@ main {
   30% { background: var(--good); color: #fff; transform: scale(1.08); }
 }
 
+/* Pencil marks: every symbol has its own slot in a fixed 4x4 grid, and every cell uses one size. */
 .marks {
   position: absolute;
-  inset: 1px;
+  inset: 0;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  grid-template-rows: repeat(4, 1fr);
-  place-items: center;
-  font-size: 1.55cqw;
-  color: var(--muted);
-  font-weight: 500;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: repeat(4, minmax(0, 1fr));
+  font-size: 1.8cqw;
+  color: var(--ink);
+  font-weight: 600;
 }
-.marks i { font-style: normal; line-height: 1; }
-.marks i.hi { color: var(--ink); font-weight: 800; background: var(--same); border-radius: 2px; }
-.marks i.cut { color: var(--cell); background: var(--bad); font-weight: 800; border-radius: 2px; padding: 0 1px; }
-.marks i.key { color: var(--ink); font-weight: 800; }
+.marks i { display: grid; place-content: center; min-width: 0; min-height: 0; font-style: normal; line-height: 0.8; }
+.marks i.hi { color: var(--accent-ink); background: var(--accent); font-weight: 800; }
+.marks i.cut { color: var(--cell); background: var(--bad); font-weight: 800; }
+.marks i.key { font-weight: 800; background: var(--same); }
 
-/* Small boards: list only the pencilled symbols, bigger the fewer there are. */
+/* Small boards: glyphs as large as a slot allows. */
 @container (max-width: 560px) {
-  .marks { inset: 0; color: var(--ink); font-weight: 600; grid-template-rows: none; grid-auto-rows: min-content; align-content: space-evenly; }
-  .marks i:empty { display: none; }
-  .marks.n2 { grid-template-columns: repeat(2, 1fr); font-size: 2.8cqw; }
-  .marks.n3 { grid-template-columns: repeat(3, 1fr); font-size: 1.85cqw; }
-  .marks.n4 { grid-template-columns: repeat(4, 1fr); font-size: 1.4cqw; }
-  .marks i.cut { padding: 0; }
+  .marks { font-size: 2.05cqw; font-weight: 700; }
   .cell { font-size: 4.3cqw; }
 }
 #board { touch-action: manipulation; }
