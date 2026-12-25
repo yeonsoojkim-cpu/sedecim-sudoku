@@ -271,11 +271,26 @@
     spotlight = 0;
     if (notesMode || forceNote) return after(game.toggleNote(selected, v));
     const before = E.UNITS.map(unitDone);
+    const wasDone = symbolDone(v);
     const changed = game.setValue(selected, v);
+    if (changed && !wasDone && symbolDone(v)) moveOn(v);
     after(changed);
     if (changed) E.UNITS.forEach((unit, u) => !before[u] && unitDone(unit) && flash(unit));
   }
   const unitDone = (unit) => unit.every((i) => game.values[i] === game.solution[i]);
+  const symbolDone = (v) => game.solution.every((s, i) => s !== v || game.values[i] === v);
+  /* A symbol is finished: pick the next one (after it, wrapping) that still has cells left. */
+  function moveOn(v) {
+    const left = game.remaining();
+    for (let k = 1; k < 16; k++) {
+      const next = ((v - 1 + k) % 16) + 1;
+      if (left[next] <= 0) continue;
+      if (quick && armed) armed = next;
+      else spotlight = next;
+      selected = -1;
+      return;
+    }
+  }
   function flash(unit) {
     for (const i of unit) {
       cells[i].classList.add('flash');
