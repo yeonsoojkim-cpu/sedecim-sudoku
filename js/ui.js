@@ -34,6 +34,7 @@
   let notesMode = false;
   let quick = !!prefs.quick; // pick a symbol first, then tap cells
   let armed = 0; // the symbol being placed in quick mode
+  let autoArmed = false; // picked for the player: a tap on it must not switch it off
   let paused = false;
   let hint = null; // { chain, index }
   let wrong = new Set();
@@ -255,7 +256,8 @@
     if (!game || paused) return;
     closeHint();
     if (quick) {
-      armed = armed === v ? 0 : v;
+      armed = armed === v && !autoArmed ? 0 : v;
+      autoArmed = false;
       selected = -1;
       spotlight = 0;
       return render();
@@ -285,7 +287,10 @@
     for (let k = 1; k < 16; k++) {
       const next = ((v - 1 + k) % 16) + 1;
       if (left[next] <= 0) continue;
-      if (quick && armed) armed = next;
+      if (quick && armed) {
+        armed = next;
+        autoArmed = true;
+      }
       else spotlight = next;
       selected = -1;
       return;
@@ -648,6 +653,7 @@
       armed = game.puzzle[i];
       return render();
     }
+    autoArmed = false;
     put(armed, false);
     render();
   });
