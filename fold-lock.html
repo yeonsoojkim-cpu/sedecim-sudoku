@@ -219,6 +219,7 @@ body:not(.turn-P1) .arw,body.busy .arw{opacity:0!important;pointer-events:none}
 .coach-btns .btn{padding:6px 12px;font-size:12.5px}
 .coach-card.nudge{animation:shake .4s}
 body.tut #controls,body.tut #legend{display:none}
+body.tut.armed #controls{display:flex}
 body.tut .arw{opacity:0!important;pointer-events:none}
 body.tut #stageOf{display:none}
 #tut{position:absolute;inset:0;pointer-events:none}
@@ -230,6 +231,15 @@ body.tut #stageOf{display:none}
 @keyframes tutblink{50%{opacity:.35}}
 .tut-hand{position:absolute;top:calc(var(--cs)*6 + var(--g)*.1);font-size:max(20px,calc(var(--cs)*.5));line-height:1;animation:hand 1s ease-in-out infinite;filter:drop-shadow(0 0 8px rgba(255,211,107,.7))}
 @keyframes hand{0%,100%{transform:translate(-50%,0)}50%{transform:translate(-50%,-22%)}}
+/* ---------- touch folding ---------- */
+.foldctl{display:none} body.armed .foldctl{display:flex} body.armed .p2ctl{display:none!important}
+.foldctl .btn{padding:12px 18px;font-size:15px}
+.foldctl .btn:disabled{opacity:.45;cursor:not-allowed;box-shadow:none;background:rgba(255,77,109,.15);color:var(--danger);border:1px solid rgba(255,77,109,.5)}
+#handles{position:absolute;left:var(--g);top:var(--g);width:0;height:0;pointer-events:none}
+.fh{position:absolute;border-radius:4px;background:var(--p2);opacity:0;transition:opacity .25s}
+.fh.v{width:4px;height:calc(var(--g)*.55);margin-left:-2px} .fh.h{height:4px;width:calc(var(--g)*.55);margin-top:-2px}
+body.turn-P2:not(.wait):not(.busy):not(.tut) .fh,body.peek .fh{opacity:.5}
+.fh.on{opacity:1!important;box-shadow:0 0 10px var(--p2);background:#fff}
 /* ---------- online ---------- */
 #netInfo{cursor:pointer;padding:1px 8px;border-radius:8px;border:1px solid var(--faint);white-space:nowrap}
 #netInfo.ok{color:var(--mint);border-color:rgba(92,242,199,.4)} #netInfo.lost,#netInfo.server{color:var(--gold);border-color:rgba(255,211,107,.4)} #netInfo.waiting,#netInfo.connecting{color:var(--p1)}
@@ -303,6 +313,7 @@ body.wait .arw{opacity:0!important;pointer-events:none}
       <div id="redFlash"></div>
     </div>
     <div id="arrows"></div>
+    <div id="handles"></div>
   </div>
   <div id="coach" hidden>
     <div class="coach-card">
@@ -318,6 +329,11 @@ body.wait .arw{opacity:0!important;pointer-events:none}
     </div>
     <div class="ctl p2ctl">
       <button class="btn p2" id="btnPassP2">접기 패스</button>
+    </div>
+    <div class="ctl foldctl" id="foldBar">
+      <button class="btn" id="fbCancel">취소</button>
+      <button class="btn p2" id="fbFlip">⇄ 반대쪽</button>
+      <button class="btn primary" id="fbGo">✓ 여기 접기</button>
     </div>
     <div class="ctl waitctl"><span class="waitpill" id="waitPill">⏳ 상대 차례…</span></div>
   </div>
@@ -653,6 +669,13 @@ function buildCells() {
     b.title = (axis === 'R' ? `${idx + 1}행` : `${idx + 1}열`) + ' 밀기';
     arrows.appendChild(b);
   };
+  const hs = $('#handles'); hs.innerHTML = '';
+  for (let k = 1; k < N; k++) for (const end of [0, 1]) {
+    const v = div('fh v'); v.dataset.key = 'V' + k; v.style.left = `calc(var(--cs) * ${k})`;
+    v.style.top = end ? 'calc(var(--cs) * 6 + var(--g) * .25)' : 'calc(var(--g) * -.8)'; hs.appendChild(v);
+    const h = div('fh h'); h.dataset.key = 'H' + k; h.style.top = `calc(var(--cs) * ${k})`;
+    h.style.left = end ? 'calc(var(--cs) * 6 + var(--g) * .25)' : 'calc(var(--g) * -.8)'; hs.appendChild(h);
+  }
   for (let i = 0; i < N; i++) {
     mk('R', i, -1, '◀', 'calc(var(--g) * -1)', `calc(var(--cs) * ${i})`, 'var(--g)', 'var(--cs)');
     mk('R', i, 1, '▶', 'calc(var(--cs) * 6)', `calc(var(--cs) * ${i})`, 'var(--g)', 'var(--cs)');
@@ -716,7 +739,7 @@ function regionOf(plan) {
   if (axis === 'V') return side === 'A' ? { r0: 0, r1: N, c0: 0, c1: k } : { r0: 0, r1: N, c0: k, c1: N };
   return side === 'A' ? { r0: 0, r1: k, c0: 0, c1: N } : { r0: k, r1: N, c0: 0, c1: N };
 }
-function clearGhost() { ghostEl.innerHTML = ''; ghostEl.classList.remove('remote'); document.querySelectorAll('.cell.lineHL').forEach(e => e.classList.remove('lineHL')); }
+function clearGhost() { ghostEl.innerHTML = ''; ghostEl.classList.remove('remote'); document.querySelectorAll('.fh.on').forEach(e => e.classList.remove('on')); document.querySelectorAll('.cell.lineHL').forEach(e => e.classList.remove('lineHL')); }
 function renderGhost(plan) {
   clearGhost();
   const { axis, k, side } = plan, R = regionOf(plan);
@@ -728,6 +751,7 @@ function renderGhost(plan) {
   if (axis === 'V') Object.assign(cr.style, { left: `calc(var(--cs) * ${k} - 1.5px)`, top: 'calc(var(--g) * -.45)', width: '3px', height: 'calc(var(--cs) * 6 + var(--g) * .9)' });
   else Object.assign(cr.style, { top: `calc(var(--cs) * ${k} - 1.5px)`, left: 'calc(var(--g) * -.45)', height: '3px', width: 'calc(var(--cs) * 6 + var(--g) * .9)' });
   ghostEl.appendChild(cr);
+  document.querySelectorAll(`.fh[data-key="${axis}${k}"]`).forEach(e => e.classList.add('on'));
   const arrow = axis === 'V' ? (side === 'A' ? '⟶' : '⟵') : (side === 'A' ? '↓' : '↑');
   for (const end of [-.5, 6.5]) {
     const d = div('g-dir ' + (plan.blocked ? 'bad' : ''), arrow);
@@ -784,18 +808,20 @@ function defaultMsg() {
   if (Net.on && !myTurn()) return setMsg(`⏳ 상대 <b>${roleName(S.turn)}</b>의 차례예요. 상대가 살펴보는 수가 보드에 흐리게 보입니다.`, 'ok');
   if (S.tutorial && S.turn === 'P1') return setMsg('🎓 아래 안내 카드를 따라 해 보세요.', 'warn');
   if (S.turn === 'P1') {
-    if (S.peek) return setMsg('👁 미리보기 모드 — 격자선 위에 올려 접기 결과를 확인하세요. (실행은 P2만)', 'ok');
+    if (S.peek) return setMsg(`👁 미리보기 모드 — 격자선을 ${isTouch() ? '탭해' : '가리켜'} 접기 결과를 확인하세요. (실행은 P2만)`, 'ok');
     return setMsg(S.sel ? '교환할 <b>인접 칸</b>을 누르세요. (같은 칸을 다시 누르면 취소)' : '<b>P1 시프터</b> — 인접한 두 칸을 차례로 눌러 교환하거나, 가장자리 화살표로 핀 없는 줄을 1칸 미세요.', 'ok');
   }
   if (!legalFolds(S.board).length) return setMsg('접을 수 있는 선이 없습니다. <b>접기 패스</b>로 라운드를 넘기세요.', 'warn');
-  setMsg(`<b>${S.bonus ? '보너스 턴! ' : ''}P2 폴더</b> — 격자선 위에 올리면 미리보기, 클릭하면 접힙니다. 가운데 선은 커서가 있는 쪽이 넘어갑니다.`, 'ok');
+  setMsg(isTouch()
+    ? `<b>${S.bonus ? '보너스 턴! ' : ''}P2 폴더</b> — 접을 <b>격자선</b>(또는 가장자리 눈금)을 탭하면 미리보기가 뜨고, 아래 <b>✓ 여기 접기</b>로 접습니다.`
+    : `<b>${S.bonus ? '보너스 턴! ' : ''}P2 폴더</b> — 격자선 위에 올리면 미리보기, 클릭하면 접힙니다. 가운데 선은 커서가 있는 쪽이 넘어갑니다.`, 'ok');
 }
 function anyFoldReachable(b) {
   if (legalFolds(b).length) return true;
   return shifterMoves(b).some(m => legalFolds(applyShifter(b, m)).length > 0);
 }
 function setTurn(t, silent) {
-  S.turn = t; S.sel = null; S.rsel = null; S.hover = null; S.hoverKey = null; S.peek = false;
+  S.turn = t; S.sel = null; S.rsel = null; S.hover = null; S.hoverKey = null; S.peek = false; disarm(true); document.body.classList.remove('peek');
   document.body.classList.toggle('turn-P1', t === 'P1'); document.body.classList.toggle('turn-P2', t === 'P2');
   clearGhost(); render(); setBusy(false);
   netAfterTurn();
@@ -1155,11 +1181,11 @@ const TSTEPS = [
   { who: 'P1', title: '시프터 — 판 설계', spot: { cells: TUT_SWAP },
     text: '지금 접으면 민트 ◇가 짝을 못 만나요. 민트를 <b>왼쪽 끝 칸</b>으로 옮겨 봅시다. 반짝이는 <b>①</b> → <b>②</b> 칸을 차례로 누르세요.' },
   { who: 'P2', title: '폴더 — 먼저 충돌부터', spot: { line: ['V', 4] },
-    text: '<b>4번째 세로선</b> 위에 마우스를 올려 보세요. (터치: 선을 한 번 탭) 접혔을 때 무슨 일이 생기는지 미리 보여 줍니다.' },
+    text: '<b>4번째 세로선</b> 위에 마우스를 올리거나, 그 선을 <b>탭</b>해 보세요. 접혔을 때 무슨 일이 생기는지 미리 보여 줍니다.' },
   { who: 'P2', title: '빨간 ✕ = 충돌', spot: { line: ['V', 2] },
-    text: '오른쪽 두 열에 <b>핀이 박혀</b> 있어서 그쪽은 들어 올릴 수 없어요. 다른 색끼리 겹칠 때도 이렇게 막힙니다. 이번엔 <b>2번째 세로선</b>에 올려 보세요.' },
+    text: '오른쪽 두 열에 <b>핀이 박혀</b> 있어서 그쪽은 들어 올릴 수 없어요. 다른 색끼리 겹칠 때도 이렇게 막힙니다. 이번엔 <b>2번째 세로선</b>을 가리키거나 탭해 보세요.' },
   { who: 'P2', title: '거울 미리보기', spot: { line: ['V', 2] },
-    text: '왼쪽 두 열이 <b>거울처럼 뒤집혀</b> 포개질 자리가 반투명하게 보이죠? <b>✦</b>는 터짐, <b>금색 링</b>은 풀릴 핀이에요. <b>클릭</b>해서 접으세요! (터치: 한 번 더 탭)' },
+    text: '왼쪽 두 열이 <b>거울처럼 뒤집혀</b> 포개질 자리가 반투명하게 보이죠? <b>✦</b>는 터짐, <b>금색 링</b>은 풀릴 핀이에요. <b>클릭</b>해서 접으세요! (터치: 아래 <b>✓ 여기 접기</b> 버튼)' },
 ];
 function startTutorial() {
   if (Net.on) return;
@@ -1642,10 +1668,11 @@ function resumeHost(code) {
    Input
    ===================================================================== */
 function localXY(e) { const rc = boardEl.getBoundingClientRect(); return [e.clientX - rc.left, e.clientY - rc.top]; }
-function pickLine(x, y) {
+// th: how far from a line (in cells) still counts. A finger gets a much wider zone than a mouse.
+function pickLine(x, y, th = .3) {
   const cs = S.cs, lim = 6 * cs + S.g;
   if (x < -S.g || y < -S.g || x > lim || y > lim) return null;
-  const fx = x / cs, fy = y / cs, kx = Math.round(fx), ky = Math.round(fy), dx = Math.abs(fx - kx), dy = Math.abs(fy - ky), th = .3;
+  const fx = x / cs, fy = y / cs, kx = Math.round(fx), ky = Math.round(fy), dx = Math.abs(fx - kx), dy = Math.abs(fy - ky);
   let best = null;
   if (kx >= 1 && kx <= 5 && dx < th && fy > -0.6 && fy < 6.6) best = { axis: 'V', k: kx, d: dx, off: fx - kx };
   if (ky >= 1 && ky <= 5 && dy < th && fx > -0.6 && fx < 6.6 && (!best || dy < best.d)) best = { axis: 'H', k: ky, d: dy, off: fy - ky };
@@ -1663,19 +1690,67 @@ function updateHover(e) {
   S.hover = planFold(S.board, L.axis, L.k, L.side); renderGhost(S.hover); describePlan(S.hover);
   if (S.tutorial) tutOnHover(key);
 }
-wrapEl.addEventListener('pointermove', e => { if (e.pointerType !== 'touch') updateHover(e); });
-wrapEl.addEventListener('pointerleave', () => { if (foldMode() && S.hoverKey) { S.hover = null; S.hoverKey = null; clearGhost(); defaultMsg(); sendHover({}); } });
+/* Touch folding: tap near a line to arm it (preview + fold bar), then tap ✓ (or the same line again). */
+let lastPointer = 'mouse';
+const isTouch = () => lastPointer === 'touch' || lastPointer === 'pen' || (lastPointer === 'mouse' && matchMedia('(hover: none)').matches);
+const canFoldNow = () => S.turn === 'P2' && myTurn() && !S.busy && !S.over;
+function tutFoldAllowed(key) { return !S.tutorial || (key === 'V4B' && S.tstep >= 2) || (key === 'V2A' && S.tstep === 4); }
+function arm(L) {
+  const key = L.axis + L.k + L.side;
+  S.armKey = key; S.hoverKey = key; sendHover({ f: key });
+  S.hover = planFold(S.board, L.axis, L.k, L.side); renderGhost(S.hover); describePlan(S.hover);
+  if (S.tutorial) tutOnHover(key);
+  const bar = canFoldNow();
+  document.body.classList.toggle('armed', bar);
+  if (bar) {
+    const p = S.hover, go = $('#fbGo');
+    go.disabled = !p.legal;
+    go.textContent = p.legal ? (p.pops.length ? `✓ 여기 접기 (✦${p.pops.length})` : '✓ 여기 접기') : p.blocked ? '✕ 충돌 — 접을 수 없음' : '변화 없음';
+    $('#fbFlip').hidden = L.k !== 3;
+  }
+}
+function disarm(quiet) {
+  if (!S.armKey && !document.body.classList.contains('armed')) return;
+  S.armKey = null; document.body.classList.remove('armed');
+  if (quiet) return;
+  S.hover = null; S.hoverKey = null; clearGhost(); defaultMsg(); sendHover({});
+}
+function confirmFold() {
+  if (!S.armKey || !canFoldNow()) return;
+  const key = S.armKey;
+  if (!tutFoldAllowed(key)) return tutNudge('튜토리얼에서는 반짝이는 선을 사용해 주세요.');
+  const p = planFold(S.board, key[0], +key[1], key[2]);
+  if (!p.legal) { flash(wrapEl, 'shake'); Sound.click(); return; }
+  disarm(true); S.hoverKey = null;
+  act({ type: 'fold', axis: key[0], k: +key[1], side: key[2] });
+}
+$('#fbGo').onclick = () => { Sound.init(); confirmFold(); };
+$('#fbCancel').onclick = () => { Sound.click(); disarm(); };
+$('#fbFlip').onclick = () => { if (!S.armKey) return; Sound.click(); arm({ axis: S.armKey[0], k: +S.armKey[1], side: S.armKey[2] === 'A' ? 'B' : 'A' }); };
+wrapEl.addEventListener('pointerdown', e => { lastPointer = e.pointerType || 'mouse'; });
+wrapEl.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') updateHover(e); });
+// Touch pointers fire pointerleave on every lift; only a real mouse leaving should clear the preview.
+wrapEl.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && foldMode() && S.hoverKey) { S.hover = null; S.hoverKey = null; clearGhost(); defaultMsg(); sendHover({}); } });
 wrapEl.addEventListener('pointerup', e => {
   if (e.target.closest('.arw') || S.busy || S.over) return;
   Sound.init();
+  lastPointer = e.pointerType || 'mouse';
   if (foldMode()) {
-    const [x, y] = localXY(e), L = pickLine(x, y);
-    if (!L) { if (e.pointerType === 'touch') { S.hoverKey = null; clearGhost(); defaultMsg(); } return; }
+    const [x, y] = localXY(e);
+    if (e.pointerType !== 'mouse') {
+      const L = pickLine(x, y, .46);
+      if (!L) return disarm();
+      const key = L.axis + L.k + L.side;
+      // a second tap on the armed line folds it (on the middle line, the side chosen first or with ⇄)
+      if (S.armKey && S.armKey.slice(0, 2) === key.slice(0, 2) && canFoldNow()) return confirmFold();
+      return arm(L);
+    }
+    const L = pickLine(x, y);
+    if (!L) return;
     const key = L.axis + L.k + L.side;
-    if (e.pointerType === 'touch' && S.hoverKey !== key) { updateHover(e); setMsg($('#msg').innerHTML + (S.turn === 'P2' ? ' · <b>한 번 더 탭하면 접기</b>' : ''), $('#msg').className); return; }
     if (S.turn !== 'P2') return;
     if (!myTurn()) return notMine();
-    if (S.tutorial && !((key === 'V4B' && S.tstep >= 2) || (key === 'V2A' && S.tstep === 4)))
+    if (!tutFoldAllowed(key))
       return tutNudge(S.tstep === 3 ? '먼저 2번째 세로선 위에 올려 미리보기를 확인하세요.' : '튜토리얼에서는 반짝이는 선을 사용해 주세요.');
     S.hoverKey = null;
     act({ type: 'fold', axis: L.axis, k: L.k, side: L.side });
@@ -1716,7 +1791,8 @@ $('#btnPassP1').onclick = () => { if (S.busy || S.over || S.turn !== 'P1' || !my
 $('#btnPassP2').onclick = () => { if (S.busy || S.over || S.turn !== 'P2' || !myTurn()) return; Sound.init(); act({ type: 'pass2' }); };
 $('#btnPeek').onclick = () => {
   if (S.busy || S.turn !== 'P1') return; Sound.init(); Sound.click();
-  S.peek = !S.peek; S.sel = null; S.hoverKey = null; clearGhost(); render(); defaultMsg();
+  S.peek = !S.peek; S.sel = null; S.hoverKey = null; disarm(true); clearGhost(); render(); defaultMsg();
+  document.body.classList.toggle('peek', S.peek);
 };
 $('#btnRestart').onclick = () => {
   if (S.busy && !S.over) return; Sound.init();
