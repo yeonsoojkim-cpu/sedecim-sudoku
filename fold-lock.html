@@ -1,0 +1,1242 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>FOLD-LOCK · 폴드-락</title>
+<style>
+:root{
+  --bg:#090e22; --bg2:#10173a; --paper:#121a42; --ink:#e9edff; --dim:#8b94c4; --faint:rgba(150,170,255,.12);
+  --coral:#ff7d8c; --mint:#5cf2c7; --yellow:#ffe46b; --gold:#ffd36b;
+  --p1:#66c7ff; --p2:#c49cff; --danger:#ff4d6d;
+  --turnc:var(--p1);
+  --cs:64px; --g:32px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  background:
+    radial-gradient(900px 600px at 50% -8%, rgba(90,110,255,.22), transparent 70%),
+    radial-gradient(700px 500px at 100% 110%, rgba(196,156,255,.10), transparent 70%),
+    var(--bg);
+  color:var(--ink);
+  font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-ui,sans-serif;
+  overflow-x:hidden; user-select:none; -webkit-user-select:none; -webkit-tap-highlight-color:transparent;
+}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.35;
+  background-image:linear-gradient(rgba(150,170,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(150,170,255,.05) 1px,transparent 1px);
+  background-size:44px 44px;mask-image:radial-gradient(circle at 50% 40%,#000 0,transparent 75%);-webkit-mask-image:radial-gradient(circle at 50% 40%,#000 0,transparent 75%)}
+body.turn-P2{--turnc:var(--p2)}
+button{font:inherit;color:inherit}
+#app{position:relative;display:flex;flex-direction:column;align-items:center;min-height:100%;padding:10px 12px 12px;gap:8px}
+
+/* ---------- HUD ---------- */
+#hud{width:min(100%,640px);display:flex;flex-direction:column;gap:8px}
+.hud-row{display:flex;align-items:center;gap:10px}
+.top{justify-content:space-between}
+.brand{font-weight:900;letter-spacing:.18em;font-size:18px;display:flex;align-items:baseline;gap:6px;white-space:nowrap}
+.brand i{font-style:normal;color:var(--p2);text-shadow:0 0 12px var(--p2);font-size:12px}
+.brand small{font-weight:600;letter-spacing:.05em;font-size:12px;color:var(--dim)}
+.stage-chip{display:flex;align-items:baseline;gap:6px;font-size:12px;color:var(--dim);letter-spacing:.12em;white-space:nowrap;overflow:hidden}
+.stage-chip b{color:var(--ink);font-size:18px;letter-spacing:0}
+.stage-chip .sname{letter-spacing:.02em;color:var(--ink);opacity:.85;overflow:hidden;text-overflow:ellipsis}
+.icons{display:flex;gap:6px}
+.ibtn{width:32px;height:32px;border-radius:10px;border:1px solid var(--faint);background:rgba(255,255,255,.04);cursor:pointer;display:grid;place-items:center;font-size:15px;transition:.15s}
+.ibtn:hover{background:rgba(255,255,255,.1)}
+.ibtn.off{opacity:.4}
+.main{justify-content:space-between;align-items:stretch}
+.pcard{flex:1;display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:14px;border:1px solid var(--faint);background:rgba(255,255,255,.025);opacity:.45;transition:.3s;min-width:0}
+.pcard .pt{font-weight:900;font-size:15px;width:36px;height:36px;border-radius:11px;display:grid;place-items:center;flex:none;border:1.5px solid currentColor}
+.pcard b{display:block;font-size:15px}
+.pcard small{display:block;font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pcard.p1{color:var(--p1);--pc:var(--p1)} .pcard.p2{color:var(--p2);--pc:var(--p2);flex-direction:row-reverse;text-align:right}
+.pcard b,.pcard small{color:var(--ink)} .pcard small{color:var(--dim)}
+.pcard.active{opacity:1;border-color:currentColor;background:color-mix(in srgb,currentColor 10%,transparent);box-shadow:0 0 22px color-mix(in srgb,currentColor 35%,transparent), inset 0 0 18px color-mix(in srgb,currentColor 10%,transparent)}
+.pcard.active .pt{background:var(--pc);color:var(--bg);box-shadow:0 0 14px var(--pc)}
+.pins-big{flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2px 14px;border-radius:14px;border:1px solid rgba(255,211,107,.35);background:rgba(255,211,107,.06);min-width:92px}
+.pins-big .pn{display:flex;align-items:center;gap:6px;font-size:28px;font-weight:900;color:var(--gold);text-shadow:0 0 14px rgba(255,211,107,.6);line-height:1}
+.pins-big svg{width:20px;height:20px}
+.pins-big small{font-size:10.5px;color:var(--dim);margin-top:3px;letter-spacing:.06em}
+.pins-big.bump{animation:bump .5s}
+@keyframes bump{30%{transform:scale(1.15)}}
+.sub{justify-content:center;gap:16px;font-size:12px;color:var(--dim);flex-wrap:wrap}
+.sub b{color:var(--ink);font-size:14px}
+.sub .warn b{color:var(--danger)}
+.sub .shield b{color:var(--mint)}
+
+#msg{min-height:22px;max-width:min(100%,640px);text-align:center;font-size:13px;color:var(--dim);transition:color .2s;padding:0 6px}
+#msg.ok{color:var(--ink)} #msg.good{color:var(--mint)} #msg.bad{color:var(--danger)} #msg.warn{color:var(--gold)}
+#msg b{color:var(--ink)}
+
+/* ---------- Board ---------- */
+#boardWrap{position:relative;flex:none;width:calc(var(--cs)*6 + var(--g)*2);height:calc(var(--cs)*6 + var(--g)*2);perspective:1300px;perspective-origin:50% 45%;touch-action:none}
+#board{position:absolute;left:var(--g);top:var(--g);width:calc(var(--cs)*6);height:calc(var(--cs)*6);transform-style:preserve-3d}
+#cells{position:absolute;inset:0;border-radius:16px;background:var(--paper);
+  box-shadow:0 0 0 1px rgba(150,170,255,.16),0 0 0 6px rgba(10,16,40,.9),0 0 0 7px color-mix(in srgb,var(--turnc) 55%,transparent),0 0 46px color-mix(in srgb,var(--turnc) 28%,transparent),0 30px 60px rgba(0,0,0,.55);transition:box-shadow .4s}
+.cell{position:absolute;width:var(--cs);height:var(--cs);border-right:1px solid rgba(150,170,255,.075);border-bottom:1px solid rgba(150,170,255,.075);transition:background .15s}
+.turn-P1 .cell:hover{background:rgba(102,199,255,.07)}
+.cell.sel{background:rgba(102,199,255,.20)!important;box-shadow:inset 0 0 0 2px var(--p1)}
+.cell.cand{background:rgba(102,199,255,.07);box-shadow:inset 0 0 0 1px rgba(102,199,255,.5)}
+.cell.lineHL{background:rgba(102,199,255,.08)}
+#tiles,#ghost,#marks,#flaps{position:absolute;inset:0;pointer-events:none;transform-style:preserve-3d}
+#redFlash{position:absolute;inset:-4px;border-radius:18px;pointer-events:none;opacity:0;box-shadow:0 0 0 3px var(--danger),0 0 40px rgba(255,77,109,.7),inset 0 0 60px rgba(255,77,109,.35)}
+#redFlash.on{animation:redflash .6s ease-out}
+@keyframes redflash{0%{opacity:1}100%{opacity:0}}
+.shake{animation:shake .45s cubic-bezier(.36,.07,.19,.97)}
+@keyframes shake{10%,90%{transform:translateX(-2px)}20%,80%{transform:translateX(4px)}30%,50%,70%{transform:translateX(-7px)}40%,60%{transform:translateX(7px)}}
+.thump{animation:thump .28s ease-out}
+@keyframes thump{40%{transform:scale(.985)}}
+
+/* tiles */
+.tile{position:absolute;width:var(--cs);height:var(--cs)}
+.tf{position:absolute;inset:calc(var(--cs)*.09);border-radius:calc(var(--cs)*.22)}
+.tf::after{content:"";position:absolute;left:50%;top:50%}
+.t1 .tf{background:linear-gradient(150deg,#ffb0b9,#ff6178);box-shadow:0 0 calc(var(--cs)*.28) rgba(255,100,125,.45),inset 0 2px 0 rgba(255,255,255,.5),inset 0 -3px 0 rgba(120,0,30,.22)}
+.t1 .tf::after{width:34%;height:34%;border-radius:50%;border:calc(var(--cs)*.055) solid rgba(255,255,255,.9);transform:translate(-50%,-50%)}
+.t2 .tf{background:linear-gradient(150deg,#a6ffe9,#22d6a6);box-shadow:0 0 calc(var(--cs)*.28) rgba(60,240,190,.42),inset 0 2px 0 rgba(255,255,255,.55),inset 0 -3px 0 rgba(0,90,60,.25)}
+.t2 .tf::after{width:28%;height:28%;border:calc(var(--cs)*.055) solid rgba(255,255,255,.92);transform:translate(-50%,-50%) rotate(45deg);border-radius:2px}
+.t3 .tf{background:linear-gradient(150deg,#fff6b8,#ffcc33);box-shadow:0 0 calc(var(--cs)*.28) rgba(255,215,80,.42),inset 0 2px 0 rgba(255,255,255,.6),inset 0 -3px 0 rgba(130,80,0,.25)}
+.t3 .tf::after{width:40%;height:35%;background:rgba(120,72,0,.55);clip-path:polygon(50% 0,100% 100%,0 100%);transform:translate(-50%,-56%)}
+.pin .tf{inset:calc(var(--cs)*.13);border-radius:50%;background:radial-gradient(circle at 35% 30%,#56619f,#1b2253 72%);box-shadow:0 0 0 2px #8c97de,0 0 0 calc(var(--cs)*.06) rgba(140,151,222,.15),0 0 16px rgba(140,155,255,.35)}
+.pin .tf svg{position:absolute;inset:20%;width:60%;height:60%}
+.pin::before{content:"";position:absolute;inset:calc(var(--cs)*.05);border-radius:50%;border:1px dashed rgba(140,151,222,.35);animation:spin 14s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.tile.hidden{visibility:hidden}
+.tile.popping{animation:pop .34s ease-out forwards}
+@keyframes pop{0%{transform:scale(1)}35%{transform:scale(1.3);filter:brightness(1.9)}100%{transform:scale(.15);opacity:0;filter:brightness(3)}}
+.tile.releasing{animation:release .6s cubic-bezier(.3,.7,.3,1) forwards}
+@keyframes release{0%{}30%{transform:translateY(-8%) scale(1.2) rotate(-18deg);filter:brightness(1.8) drop-shadow(0 0 12px #ffd36b)}100%{transform:translateY(-55%) scale(.5) rotate(30deg);opacity:0}}
+.tile.spawned{animation:spawnIn .5s cubic-bezier(.2,1.5,.4,1)}
+@keyframes spawnIn{0%{transform:scale(1.9);opacity:0;filter:hue-rotate(40deg) brightness(2)}100%{transform:scale(1);opacity:1}}
+
+/* flap (the paper that folds) */
+.flap{position:absolute;transform-style:preserve-3d;will-change:transform}
+.face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:10px;overflow:visible}
+.face.front{background-color:var(--paper);background-image:linear-gradient(rgba(150,170,255,.075) 1px,transparent 1px),linear-gradient(90deg,rgba(150,170,255,.075) 1px,transparent 1px);background-size:var(--cs) var(--cs);background-position:-1px -1px;box-shadow:inset 0 0 0 1px rgba(196,156,255,.35)}
+.face.back{background:linear-gradient(135deg,rgba(60,74,150,.55),rgba(30,38,92,.45));box-shadow:inset 0 0 0 1.5px rgba(196,156,255,.55),0 0 30px rgba(196,156,255,.25)}
+.shade{position:absolute;inset:0;border-radius:10px;background:linear-gradient(90deg,rgba(0,0,0,.55),rgba(255,255,255,.08));opacity:0;pointer-events:none}
+
+/* ghost preview */
+.g-region{position:absolute;border-radius:10px;background:rgba(196,156,255,.10);outline:1.5px dashed rgba(196,156,255,.6);outline-offset:-3px}
+.g-region.bad{background:rgba(255,77,109,.09);outline-color:rgba(255,77,109,.65)}
+.g-region.null{background:rgba(255,255,255,.03);outline-color:rgba(255,255,255,.25)}
+.g-crease{position:absolute;border-radius:3px;background:var(--p2);box-shadow:0 0 12px var(--p2),0 0 3px #fff}
+.g-crease.bad{background:var(--danger);box-shadow:0 0 12px var(--danger)}
+.g-dir{position:absolute;width:var(--g);height:var(--g);margin:calc(var(--g)*-.5) 0 0 calc(var(--g)*-.5);display:grid;place-items:center;font-size:calc(var(--g)*.62);font-weight:900;color:var(--p2);text-shadow:0 0 10px var(--p2)}
+.g-dir.bad{color:var(--danger);text-shadow:0 0 10px var(--danger)}
+.g-src{position:absolute;width:var(--cs);height:var(--cs)}
+.g-src::after{content:"";position:absolute;inset:calc(var(--cs)*.09);border-radius:calc(var(--cs)*.22);border:1.5px dashed rgba(255,255,255,.35)}
+.gt{position:absolute;width:var(--cs);height:var(--cs);opacity:.5}
+.gt .tf{outline:2px dashed rgba(255,255,255,.85);outline-offset:-2px;box-shadow:none}
+.gt.mx .tf{transform:scaleX(-1)} .gt.my .tf{transform:scaleY(-1)}
+.g-pop{position:absolute;width:var(--cs);height:var(--cs);display:grid;place-items:center}
+.g-pop::before{content:"";position:absolute;inset:2%;border-radius:30%;border:2.5px solid #fff;box-shadow:0 0 16px #fff,inset 0 0 14px rgba(255,255,255,.6);animation:gpulse .8s ease-in-out infinite}
+.g-pop::after{content:"✦";font-size:calc(var(--cs)*.42);color:#fff;text-shadow:0 0 10px #fff,0 0 20px var(--p2)}
+@keyframes gpulse{50%{transform:scale(.9);opacity:.6}}
+.g-x{position:absolute;width:var(--cs);height:var(--cs);display:grid;place-items:center}
+.g-x::before{content:"";position:absolute;inset:4%;border-radius:24%;background:rgba(255,77,109,.18);border:2px solid var(--danger);box-shadow:0 0 14px rgba(255,77,109,.6)}
+.g-x::after{content:"✕";position:relative;font-size:calc(var(--cs)*.5);font-weight:900;color:var(--danger);text-shadow:0 0 10px var(--danger),0 0 2px #fff}
+.g-rel{position:absolute;width:var(--cs);height:var(--cs)}
+.g-rel::before{content:"";position:absolute;inset:4%;border-radius:50%;border:2.5px solid var(--gold);box-shadow:0 0 18px var(--gold);animation:gpulse .7s ease-in-out infinite}
+.g-rel::after{content:"🔓";position:absolute;right:-4%;top:-6%;font-size:calc(var(--cs)*.3)}
+.g-shift{position:absolute;width:var(--cs);height:var(--cs);opacity:.45}
+.g-shift .tf{outline:2px dashed rgba(255,255,255,.8);outline-offset:-2px}
+
+/* spawn warnings */
+.sp-mark{position:absolute;width:var(--cs);height:var(--cs)}
+.sp-mark::before{content:"";position:absolute;inset:26%;border-radius:50%;border:2px dashed var(--c);opacity:.85;animation:spin 5s linear infinite}
+.sp-mark::after{content:"";position:absolute;left:50%;top:50%;width:14%;height:14%;margin:-7% 0 0 -7%;border-radius:50%;background:var(--c);box-shadow:0 0 10px var(--c);animation:gpulse 1s infinite}
+
+/* shift arrows */
+#arrows{position:absolute;left:var(--g);top:var(--g);width:0;height:0}
+.arw{position:absolute;border:0;background:transparent;color:var(--p1);opacity:.6;cursor:pointer;display:grid;place-items:center;font-size:max(13px,calc(var(--g)*.6));transition:opacity .15s,transform .15s,text-shadow .15s}
+.arw:hover:not(:disabled){opacity:1;text-shadow:0 0 12px var(--p1);transform:scale(1.25)}
+.arw:disabled{opacity:.12;cursor:not-allowed}
+body:not(.turn-P1) .arw,body.busy .arw{opacity:0!important;pointer-events:none}
+
+/* ---------- controls ---------- */
+#controls{display:flex;gap:10px;align-items:center;justify-content:center;min-height:42px;flex-wrap:wrap}
+.btn{border:1px solid var(--faint);background:rgba(255,255,255,.05);padding:9px 16px;border-radius:12px;cursor:pointer;font-size:13.5px;font-weight:700;letter-spacing:.02em;transition:.15s}
+.btn:hover{background:rgba(255,255,255,.11)}
+.btn.p1{border-color:rgba(102,199,255,.5);color:var(--p1)} .btn.p2{border-color:rgba(196,156,255,.5);color:var(--p2)}
+.btn.on{background:rgba(102,199,255,.18);box-shadow:0 0 14px rgba(102,199,255,.35)}
+.btn.pulse{animation:btnpulse 1s ease-in-out infinite}
+@keyframes btnpulse{50%{box-shadow:0 0 22px currentColor;background:rgba(196,156,255,.2)}}
+.btn.big{padding:12px 22px;font-size:15px}
+.btn.primary{background:linear-gradient(135deg,#7c6cff,#c49cff);border:0;color:#0b0f26;box-shadow:0 6px 24px rgba(160,130,255,.4)}
+.ctl{display:none;gap:10px}
+.turn-P1 .ctl.p1ctl,.turn-P2 .ctl.p2ctl{display:flex}
+#legend{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;font-size:11.5px;color:var(--dim);max-width:640px}
+#legend span{display:flex;align-items:center;gap:5px}
+.lg{display:inline-block;width:12px;height:12px;border-radius:4px}
+.lg.c{background:var(--coral)} .lg.m{background:var(--mint)} .lg.y{background:var(--yellow)} .lg.e{border:1px dashed var(--dim)} .lg.p{border-radius:50%;background:#2a3370;box-shadow:0 0 0 1.5px #8c97de}
+
+/* ---------- overlays ---------- */
+#fx{position:fixed;inset:0;pointer-events:none;z-index:40}
+#floats{position:fixed;inset:0;pointer-events:none;z-index:45;overflow:hidden}
+.float{position:absolute;transform:translate(-50%,-50%);font-weight:900;white-space:nowrap;animation:floatUp 1s ease-out forwards;text-shadow:0 0 12px currentColor}
+@keyframes floatUp{0%{opacity:0;transform:translate(-50%,-30%) scale(.7)}15%{opacity:1;transform:translate(-50%,-50%) scale(1.1)}100%{opacity:0;transform:translate(-50%,-160%) scale(1)}}
+#banner{position:fixed;left:50%;top:44%;transform:translate(-50%,-50%);z-index:46;pointer-events:none;text-align:center;opacity:0}
+#banner.show{animation:banner 1.15s cubic-bezier(.2,.8,.2,1) forwards}
+#banner h3{font-size:clamp(26px,7vw,46px);font-weight:900;letter-spacing:.08em;color:var(--bc,#fff);text-shadow:0 0 24px var(--bc,#fff),0 4px 30px rgba(0,0,0,.6)}
+#banner p{font-size:14px;letter-spacing:.3em;color:var(--ink);opacity:.85;margin-top:4px}
+@keyframes banner{0%{opacity:0;transform:translate(-50%,-50%) scale(1.25);filter:blur(6px)}18%{opacity:1;transform:translate(-50%,-50%) scale(1);filter:blur(0)}75%{opacity:1}100%{opacity:0;transform:translate(-50%,-60%)}}
+#modal{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(5,8,22,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#modal.show{display:flex}
+.card{width:min(100%,520px);max-height:calc(100vh - 32px);overflow:auto;background:linear-gradient(160deg,#18214f,#0f1638);border:1px solid rgba(196,156,255,.3);border-radius:22px;padding:22px 22px 18px;box-shadow:0 30px 80px rgba(0,0,0,.6),0 0 40px rgba(124,108,255,.18);animation:cardIn .35s cubic-bezier(.2,1.3,.4,1)}
+@keyframes cardIn{from{transform:scale(.85) translateY(20px);opacity:0}}
+.card h2{font-size:24px;font-weight:900;letter-spacing:.06em;margin-bottom:10px}
+.card h2 small{display:block;font-size:12px;letter-spacing:.2em;color:var(--dim);font-weight:700;margin-bottom:4px}
+.mbody{font-size:13.5px;line-height:1.65;color:#cdd3f5}
+.mbody h4{margin:12px 0 4px;font-size:13px;color:var(--ink);letter-spacing:.04em}
+.mbody ul{padding-left:18px}
+.mbody .k1{color:var(--p1);font-weight:800} .mbody .k2{color:var(--p2);font-weight:800} .mbody .kg{color:var(--gold);font-weight:800} .mbody .kr{color:var(--danger);font-weight:800} .mbody .km{color:var(--mint);font-weight:800}
+.mbtns{display:flex;gap:10px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
+.stages{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.stages button{width:40px;height:36px;border-radius:10px;border:1px solid var(--faint);background:rgba(255,255,255,.05);cursor:pointer;font-weight:800}
+.stages button.cur{border-color:var(--p2);color:var(--p2);box-shadow:0 0 10px rgba(196,156,255,.4)}
+.choices{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px}
+.choice{border:1.5px solid var(--faint);border-radius:16px;padding:14px 12px;background:rgba(255,255,255,.04);cursor:pointer;text-align:left;transition:.15s}
+.choice:hover{transform:translateY(-2px);border-color:var(--p2);background:rgba(196,156,255,.12)}
+.choice b{display:block;font-size:15px;margin-bottom:4px}
+.choice span{font-size:12px;color:var(--dim);line-height:1.5}
+.choice .ic{font-size:24px;display:block;margin-bottom:6px}
+.statgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.statgrid div{border-radius:12px;background:rgba(255,255,255,.05);padding:10px;text-align:center;font-size:11px;color:var(--dim)}
+.statgrid b{display:block;font-size:20px;color:var(--ink)}
+/* ---------- tutorial ---------- */
+#coach{width:min(100%,560px)}
+.coach-card{position:relative;border-radius:16px;padding:12px 14px;background:linear-gradient(160deg,rgba(42,52,114,.96),rgba(20,27,66,.96));border:1px solid rgba(255,211,107,.5);box-shadow:0 0 26px rgba(255,211,107,.16)}
+.coach-card::before{content:"";position:absolute;left:50%;top:-8px;width:14px;height:14px;margin-left:-7px;transform:rotate(45deg);background:rgb(42,52,114);border-left:1px solid rgba(255,211,107,.5);border-top:1px solid rgba(255,211,107,.5)}
+.coach-head{display:flex;align-items:center;gap:8px;margin-bottom:4px}
+.coach-who{font-size:11px;font-weight:900;padding:2px 7px;border-radius:6px;background:var(--gold);color:var(--bg)}
+.coach-who.P1{background:var(--p1)} .coach-who.P2{background:var(--p2)}
+.coach-title{font-size:14.5px}
+.coach-prog{margin-left:auto;font-size:11px;color:var(--dim);letter-spacing:.1em}
+.coach-text{font-size:13px;line-height:1.6;color:#d6dbff}
+.coach-text b{color:var(--ink)}
+.coach-btns{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
+.coach-btns .btn{padding:6px 12px;font-size:12.5px}
+.coach-card.nudge{animation:shake .4s}
+body.tut #controls,body.tut #legend{display:none}
+body.tut .arw{opacity:0!important;pointer-events:none}
+body.tut #stageOf{display:none}
+#tut{position:absolute;inset:0;pointer-events:none}
+.tut-ring{position:absolute;width:var(--cs);height:var(--cs)}
+.tut-ring::before{content:"";position:absolute;inset:-3%;border-radius:28%;border:3px solid var(--gold);box-shadow:0 0 18px var(--gold),inset 0 0 12px rgba(255,211,107,.4);animation:tutpulse 1s ease-in-out infinite}
+.tut-ring b{position:absolute;right:-8%;top:-12%;width:calc(var(--cs)*.36);height:calc(var(--cs)*.36);border-radius:50%;background:var(--gold);color:var(--bg);font-size:calc(var(--cs)*.22);display:grid;place-items:center;font-weight:900;box-shadow:0 0 10px var(--gold)}
+@keyframes tutpulse{50%{transform:scale(1.08);opacity:.6}}
+.tut-line{position:absolute;width:6px;margin-left:-3px;top:calc(var(--g)*-.4);height:calc(var(--cs)*6 + var(--g)*.8);border-radius:4px;background:repeating-linear-gradient(180deg,var(--gold) 0 8px,transparent 8px 14px);box-shadow:0 0 14px var(--gold);animation:tutblink 1s ease-in-out infinite}
+@keyframes tutblink{50%{opacity:.35}}
+.tut-hand{position:absolute;top:calc(var(--cs)*6 + var(--g)*.1);font-size:max(20px,calc(var(--cs)*.5));line-height:1;animation:hand 1s ease-in-out infinite;filter:drop-shadow(0 0 8px rgba(255,211,107,.7))}
+@keyframes hand{0%,100%{transform:translate(-50%,0)}50%{transform:translate(-50%,-22%)}}
+@media (max-width:520px){
+  .brand small,.stage-chip .sname{display:none}
+  .pcard{padding:6px 8px;gap:7px} .pcard .pt{width:30px;height:30px;font-size:13px}
+  .pcard small{font-size:10px} .pins-big{min-width:74px;padding:2px 8px} .pins-big .pn{font-size:24px}
+  #legend{display:none}
+}
+</style>
+</head>
+<body class="turn-P1">
+<div id="app">
+  <header id="hud">
+    <div class="hud-row top">
+      <div class="brand">FOLD<i>◆</i>LOCK<small>폴드-락</small></div>
+      <div class="stage-chip">STAGE <b id="stageNo">1</b><span id="stageOf">/5</span> <span class="sname" id="stageName"></span></div>
+      <div class="icons">
+        <button class="ibtn" id="btnHelp" title="규칙 / 스테이지 선택">?</button>
+        <button class="ibtn" id="btnSound" title="소리 켜기/끄기">♪</button>
+        <button class="ibtn" id="btnRestart" title="스테이지 다시 시작">↺</button>
+      </div>
+    </div>
+    <div class="hud-row main">
+      <div class="pcard p1" id="p1Card"><div class="pt">P1</div><div><b>시프터</b><small>판 설계 · 교환 / 밀기</small></div></div>
+      <div class="pins-big" id="pinsBox">
+        <div class="pn"><svg viewBox="0 0 24 24"><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><rect x="5" y="11" width="14" height="9.5" rx="2.4" fill="currentColor"/></svg><span id="pinCount">0</span></div>
+        <small>남은 고정 핀</small>
+      </div>
+      <div class="pcard p2" id="p2Card"><div class="pt">P2</div><div><b>폴더</b><small>공간 집행 · 접기</small></div></div>
+    </div>
+    <div class="hud-row sub">
+      <span>라운드 <b id="roundNo">1</b></span>
+      <span id="spawnInfo">방해 타일 생성까지 <b id="spawnIn">2</b>R</span>
+      <span class="shield" id="shieldInfo" hidden>🛡 생성 억제 <b id="shieldN">0</b></span>
+      <span>점수 <b id="score">0</b></span>
+    </div>
+  </header>
+  <div id="msg"></div>
+  <div id="boardWrap">
+    <div id="board">
+      <div id="cells"></div>
+      <div id="marks"></div>
+      <div id="tiles"></div>
+      <div id="ghost"></div>
+      <div id="tut"></div>
+      <div id="flaps"></div>
+      <div id="redFlash"></div>
+    </div>
+    <div id="arrows"></div>
+  </div>
+  <div id="coach" hidden>
+    <div class="coach-card">
+      <div class="coach-head"><span class="coach-who" id="coachWho"></span><b class="coach-title" id="coachTitle"></b><span class="coach-prog" id="coachProg"></span></div>
+      <p class="coach-text" id="coachText"></p>
+      <div class="coach-btns"><button class="btn" id="coachSkip">튜토리얼 건너뛰기</button><button class="btn primary" id="coachNext">다음 ▶</button></div>
+    </div>
+  </div>
+  <div id="controls">
+    <div class="ctl p1ctl">
+      <button class="btn p1" id="btnPeek" title="P1도 접기 결과를 미리 볼 수 있습니다">👁 접기 미리보기</button>
+      <button class="btn" id="btnPassP1">설계 패스</button>
+    </div>
+    <div class="ctl p2ctl">
+      <button class="btn p2" id="btnPassP2">접기 패스</button>
+    </div>
+  </div>
+  <div id="legend">
+    <span><i class="lg c"></i>+<i class="lg c"></i> 같은 색 → 터짐 · 인접 핀 해제</span>
+    <span><i class="lg m"></i>+<i class="lg e"></i> 빈칸 → 이동</span>
+    <span><i class="lg y"></i>+<i class="lg m"></i> 다른 색 / <i class="lg p"></i> 핀 → 충돌</span>
+  </div>
+</div>
+<canvas id="fx"></canvas>
+<div id="floats"></div>
+<div id="banner"><h3></h3><p></p></div>
+<div id="modal"></div>
+
+<script>
+// ENGINE-START
+// Pure rules. Cell values: 0 empty, 1 coral, 2 mint, 3 yellow, 9 lock pin.
+const N = 6, EMPTY = 0, CORAL = 1, MINT = 2, YELLOW = 3, PIN = 9;
+const DIRS = [[-1,0],[1,0],[0,-1],[0,1]];
+const CH = { '.': 0, 'C': 1, 'M': 2, 'Y': 3, '#': 9 };
+const isTile = v => v >= 1 && v <= 3;
+const inB = (r, c) => r >= 0 && r < N && c >= 0 && c < N;
+function parseBoard(rows) { return rows.map(s => [...s.replace(/\s/g, '')].map(ch => CH[ch])); }
+function cloneB(b) { return b.map(r => r.slice()); }
+function countPins(b) { let n = 0; for (const r of b) for (const v of r) if (v === PIN) n++; return n; }
+function countEmpty(b) { let n = 0; for (const r of b) for (const v of r) if (v === EMPTY) n++; return n; }
+function boardKey(b) { return b.map(r => r.join('')).join(''); }
+// A fold line k (1..5) sits between index k-1 and k. Side 'A' = the left/top part folds over,
+// side 'B' = the right/bottom part. The smaller part always folds; on the middle line (k=3) either may.
+function foldSides(k) { return k < 3 ? ['A'] : k > 3 ? ['B'] : ['A', 'B']; }
+function planFold(b, axis, k, side) {
+  const pairs = []; let blocked = false, tiles = 0;
+  const lo = side === 'A' ? 0 : k, hi = side === 'A' ? k : N;
+  for (let i = 0; i < N; i++) {
+    for (let j = lo; j < hi; j++) {
+      const tj = 2 * k - 1 - j;
+      const s = axis === 'V' ? [i, j] : [j, i];
+      const t = axis === 'V' ? [i, tj] : [tj, i];
+      const sv = b[s[0]][s[1]], tv = b[t[0]][t[1]];
+      let type;
+      if (sv === PIN) type = 'pinblock';          // a pin nails the folding part down
+      else if (sv === EMPTY) type = 'empty';
+      else if (tv === PIN) type = 'pinhit';       // a tile would land on a pin
+      else if (tv === EMPTY) type = 'move';
+      else if (tv === sv) type = 'pop';
+      else type = 'clash';
+      if (type === 'pinblock' || type === 'pinhit' || type === 'clash') blocked = true;
+      if (isTile(sv)) tiles++;
+      pairs.push({ s, t, sv, tv, type });
+    }
+  }
+  const after = cloneB(b), pops = [], releases = [];
+  if (!blocked) {
+    for (const p of pairs) after[p.s[0]][p.s[1]] = EMPTY;
+    for (const p of pairs) {
+      if (p.type === 'move') after[p.t[0]][p.t[1]] = p.sv;
+      else if (p.type === 'pop') { after[p.t[0]][p.t[1]] = EMPTY; pops.push(p.t); }
+    }
+    const seen = new Set();
+    for (const [r, c] of pops) for (const [dr, dc] of DIRS) {
+      const rr = r + dr, cc = c + dc, key = rr * N + cc;
+      if (inB(rr, cc) && after[rr][cc] === PIN && !seen.has(key)) { seen.add(key); releases.push([rr, cc]); }
+    }
+    for (const [r, c] of releases) after[r][c] = EMPTY;
+  }
+  return { axis, k, side, pairs, blocked, tiles, pops, releases, after, legal: !blocked && tiles > 0 };
+}
+function legalFolds(b) {
+  const out = [];
+  for (const axis of ['V', 'H']) for (let k = 1; k < N; k++) for (const side of foldSides(k)) {
+    const p = planFold(b, axis, k, side);
+    if (p.legal) out.push(p);
+  }
+  return out;
+}
+function canSwap(b, a, c) {
+  if (Math.abs(a[0] - c[0]) + Math.abs(a[1] - c[1]) !== 1) return false;
+  const va = b[a[0]][a[1]], vc = b[c[0]][c[1]];
+  if (va === PIN || vc === PIN) return false;
+  if (!isTile(va) && !isTile(vc)) return false;
+  return va !== vc;
+}
+function doSwap(b, a, c) {
+  const n = cloneB(b); const t = n[a[0]][a[1]]; n[a[0]][a[1]] = n[c[0]][c[1]]; n[c[0]][c[1]] = t; return n;
+}
+function lineCells(axis, idx) { const out = []; for (let i = 0; i < N; i++) out.push(axis === 'R' ? [idx, i] : [i, idx]); return out; }
+function canShift(b, axis, idx) {
+  const vals = lineCells(axis, idx).map(([r, c]) => b[r][c]);
+  if (vals.includes(PIN)) return false;
+  return new Set(vals).size > 1;
+}
+function doShift(b, axis, idx, dir) { // dir +1 = right/down, -1 = left/up; the end tile wraps around
+  const n = cloneB(b), cells = lineCells(axis, idx), vals = cells.map(([r, c]) => b[r][c]);
+  cells.forEach(([r, c], i) => { n[r][c] = vals[((i - dir) % N + N) % N]; });
+  return n;
+}
+function shifterMoves(b) {
+  const out = [];
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    if (c + 1 < N && canSwap(b, [r, c], [r, c + 1])) out.push({ kind: 'swap', a: [r, c], c: [r, c + 1] });
+    if (r + 1 < N && canSwap(b, [r, c], [r + 1, c])) out.push({ kind: 'swap', a: [r, c], c: [r + 1, c] });
+  }
+  for (const axis of ['R', 'C']) for (let i = 0; i < N; i++) if (canShift(b, axis, i)) {
+    out.push({ kind: 'shift', axis, idx: i, dir: 1 }); out.push({ kind: 'shift', axis, idx: i, dir: -1 });
+  }
+  return out;
+}
+function applyShifter(b, m) {
+  if (m.kind === 'swap') return doSwap(b, m.a, m.c);
+  if (m.kind === 'shift') return doShift(b, m.axis, m.idx, m.dir);
+  return b;
+}
+// Hand-built stages, checked with a search solver (no spawns):
+// minimum rounds 1 / 2 / 3 / 4 / about 6.
+const STAGES = [
+  { name: '첫 번째 주름', hint: '시프터가 민트 하나를 옆으로 옮기면, 폴더가 가운데 선을 접어 한 번에 끝낼 수 있어요.',
+    rows: ['......', '.C..C#', '......', 'M...M.', '....#.', '..YY..'] },
+  { name: '가로결', hint: '가로선도 접힙니다. 핀이 박힌 쪽은 들어 올릴 수 없으니, 핀이 없는 쪽을 넘기세요.',
+    rows: ['C.....', '..#...', '.#Y...', '#M....', '..M...', '...Y.C'] },
+  { name: '중앙 자물쇠', hint: '처음엔 어디도 접히지 않습니다. 가장자리부터 색을 맞춰 바깥 핀을 풀고 길을 여세요.',
+    rows: ['...MY.', '.Y..M#', '..##..', 'C.M...', 'MC....', '.#..Y.'] },
+  { name: '톱니바퀴', hint: '밀기는 끝에서 반대편으로 순환합니다. 왼쪽 열을 한 칸 굴려 보세요.',
+    rows: ['.Y....', 'C#..#.', 'YC.#..', '.Y..MY', 'C#..#.', 'M...CM'] },
+  { name: '접힌 미궁', hint: '여섯 개의 핀이 서로의 길을 막고 있습니다. 어느 핀을 먼저 풀어야 다음 주름이 열리는지 읽어 내세요.',
+    rows: ['Y..#.C', '.M#.Y.', 'C#..#M', '#Y....', '..M#C.', 'M.Y..Y'] },
+];
+// ENGINE-END
+
+/* =====================================================================
+   Sound — Web Audio, all synthesized
+   ===================================================================== */
+const Sound = {
+  ctx: null, master: null, fx: null, enabled: true,
+  init() {
+    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    const c = this.ctx = new AC();
+    const comp = c.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 5;
+    this.master = c.createGain(); this.master.gain.value = 0.55;
+    this.master.connect(comp); comp.connect(c.destination);
+    // small echo send for a sparkly tail
+    const d = c.createDelay(); d.delayTime.value = 0.17;
+    const fb = c.createGain(); fb.gain.value = 0.3;
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3000;
+    const wet = c.createGain(); wet.gain.value = 0.25;
+    this.fx = c.createGain();
+    this.fx.connect(d); d.connect(lp); lp.connect(fb); fb.connect(d); lp.connect(wet); wet.connect(this.master);
+  },
+  get ok() { return this.enabled && this.ctx && this.ctx.state !== 'closed'; },
+  tone(f, o = {}) {
+    if (!this.ok) return;
+    const { t = 0, dur = .25, type = 'sine', vol = .18, attack = .006, slide = null, send = .4, filter = null } = o;
+    const c = this.ctx, t0 = c.currentTime + t;
+    const osc = c.createOscillator(), g = c.createGain();
+    osc.type = type; osc.frequency.setValueAtTime(f, t0);
+    if (slide) osc.frequency.exponentialRampToValueAtTime(slide, t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    let node = osc;
+    if (filter) { const fl = c.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = filter; osc.connect(fl); node = fl; }
+    node.connect(g); g.connect(this.master);
+    if (send) { const s = c.createGain(); s.gain.value = send; g.connect(s); s.connect(this.fx); }
+    osc.start(t0); osc.stop(t0 + dur + .05);
+  },
+  noise(o = {}) {
+    if (!this.ok) return;
+    const { t = 0, dur = .4, vol = .2, from = 300, to = 2600, q = 1.4 } = o;
+    const c = this.ctx, t0 = c.currentTime + t;
+    const len = Math.ceil(c.sampleRate * dur), buf = c.createBuffer(1, len, c.sampleRate), data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    const src = c.createBufferSource(); src.buffer = buf;
+    const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = q;
+    bp.frequency.setValueAtTime(from, t0); bp.frequency.exponentialRampToValueAtTime(to, t0 + dur);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + dur * .45); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(bp); bp.connect(g); g.connect(this.master); src.start(t0); src.stop(t0 + dur);
+  },
+  // n-th pop of a fold: a bright major triad whose root climbs a major-pentatonic ladder with the combo count
+  pop(n) {
+    const ladder = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26];
+    const root = 523.25 * Math.pow(2, ladder[Math.min(n - 1, ladder.length - 1)] / 12);
+    [1, 1.2599, 1.4983].forEach((m, i) => {
+      this.tone(root * m, { t: i * .028, dur: .42, type: i ? 'sine' : 'triangle', vol: i ? .11 : .16, send: .5 });
+    });
+    this.tone(root * 2, { t: .05, dur: .3, type: 'sine', vol: .06, send: .7 });
+    if (n >= 3) this.tone(root * 4, { t: .09, dur: .35, type: 'sine', vol: .05, send: .9 });
+  },
+  whoosh() { this.noise({ dur: .5, vol: .16, from: 260, to: 2400 }); },
+  thump() { this.tone(170, { dur: .2, slide: 52, vol: .32, send: 0 }); },
+  buzz() {
+    this.tone(98, { dur: .32, type: 'sawtooth', vol: .14, filter: 800, send: 0 });
+    this.tone(104, { dur: .32, type: 'sawtooth', vol: .14, filter: 800, send: 0 });
+    this.tone(196, { t: .02, dur: .12, type: 'square', vol: .05, filter: 1200, send: 0 });
+  },
+  click() { this.tone(1100, { dur: .05, type: 'triangle', vol: .09, send: .1 }); },
+  slide() { this.tone(420, { dur: .18, type: 'triangle', slide: 720, vol: .1, send: .2 }); this.noise({ dur: .18, vol: .05, from: 900, to: 3000 }); },
+  release() { [1318.5, 1975.5, 2637].forEach((f, i) => this.tone(f, { t: i * .045, dur: .7, vol: .07, send: .8 })); },
+  spawn() { this.tone(740, { dur: .16, slide: 300, type: 'square', vol: .05, filter: 1800, send: .2 }); this.tone(520, { t: .1, dur: .18, slide: 240, type: 'square', vol: .05, filter: 1600, send: .2 }); },
+  shield() { [880, 1320, 1760].forEach((f, i) => this.tone(f, { t: i * .06, dur: .5, vol: .07, send: .8 })); },
+  turn(p) { this.tone(p === 'P1' ? 587 : 698, { dur: .14, vol: .06, send: .4 }); this.tone(p === 'P1' ? 880 : 1046, { t: .07, dur: .16, vol: .05, send: .5 }); },
+  combo() { [523, 659, 784, 1046, 1318].forEach((f, i) => this.tone(f, { t: i * .05, dur: .35, type: 'triangle', vol: .08, send: .6 })); },
+  clear() {
+    [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568].forEach((f, i) => this.tone(f, { t: i * .085, dur: .5, type: 'triangle', vol: .12, send: .6 }));
+    [523.25, 659.25, 783.99].forEach(f => this.tone(f * 2, { t: .6, dur: 1.2, vol: .08, send: .8 }));
+  },
+  over() { [392, 349.2, 311.1, 233.1].forEach((f, i) => this.tone(f, { t: i * .16, dur: .45, type: 'sawtooth', vol: .09, filter: 900, send: .3 })); },
+};
+
+/* =====================================================================
+   Particles
+   ===================================================================== */
+const FX = {
+  cv: document.getElementById('fx'), ctx: null, parts: [], rings: [], running: false, dpr: 1,
+  resize() {
+    this.dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.cv.width = innerWidth * this.dpr; this.cv.height = innerHeight * this.dpr;
+    this.cv.style.width = innerWidth + 'px'; this.cv.style.height = innerHeight + 'px';
+    this.ctx = this.cv.getContext('2d'); this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+  },
+  burst(x, y, color, n = 28, power = 1) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, sp = (1.5 + Math.random() * 5.5) * power;
+      this.parts.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 1, life: 1, decay: .014 + Math.random() * .022,
+        size: 1.6 + Math.random() * 3.6, color, sq: Math.random() < .35, rot: Math.random() * 6, g: .09 });
+    }
+    this.rings.push({ x, y, r: 6, vr: 4.2 * power, life: 1, color });
+    this.start();
+  },
+  sparkle(x, y, color, n = 16) {
+    for (let i = 0; i < n; i++) {
+      const a = -Math.PI / 2 + (Math.random() - .5) * 1.8, sp = 1 + Math.random() * 3.5;
+      this.parts.push({ x: x + (Math.random() - .5) * 16, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, decay: .012 + Math.random() * .015,
+        size: 1.2 + Math.random() * 2.4, color, sq: false, star: true, rot: 0, g: -.02 });
+    }
+    this.rings.push({ x, y, r: 4, vr: 2.6, life: 1, color });
+    this.start();
+  },
+  confetti() {
+    const cols = ['#ff7d8c', '#5cf2c7', '#ffe46b', '#c49cff', '#66c7ff'];
+    for (let i = 0; i < 160; i++) {
+      this.parts.push({ x: innerWidth / 2 + (Math.random() - .5) * 120, y: innerHeight * .45, vx: (Math.random() - .5) * 16, vy: -4 - Math.random() * 12,
+        life: 1, decay: .006 + Math.random() * .006, size: 3 + Math.random() * 4, color: cols[i % cols.length], sq: true, rot: Math.random() * 6, g: .22 });
+    }
+    this.start();
+  },
+  start() { if (!this.running) { this.running = true; requestAnimationFrame(() => this.loop()); } },
+  loop() {
+    const c = this.ctx; c.clearRect(0, 0, innerWidth, innerHeight);
+    c.globalCompositeOperation = 'lighter';
+    for (const p of this.parts) {
+      p.x += p.vx; p.y += p.vy; p.vx *= .965; p.vy = p.vy * .965 + p.g; p.life -= p.decay; p.rot += .15;
+      if (p.life <= 0) continue;
+      c.globalAlpha = Math.max(0, p.life); c.fillStyle = p.color;
+      if (p.sq) { c.save(); c.translate(p.x, p.y); c.rotate(p.rot); c.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * .6); c.restore(); }
+      else if (p.star) { c.fillRect(p.x - p.size * 1.4, p.y - .5, p.size * 2.8, 1); c.fillRect(p.x - .5, p.y - p.size * 1.4, 1, p.size * 2.8); }
+      else { c.beginPath(); c.arc(p.x, p.y, p.size, 0, 7); c.fill(); }
+    }
+    for (const r of this.rings) {
+      r.r += r.vr; r.vr *= .93; r.life -= .035; if (r.life <= 0) continue;
+      c.globalAlpha = r.life * .9; c.strokeStyle = r.color; c.lineWidth = 2.5 * r.life + .5;
+      c.beginPath(); c.arc(r.x, r.y, r.r, 0, 7); c.stroke();
+    }
+    c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+    this.parts = this.parts.filter(p => p.life > 0); this.rings = this.rings.filter(r => r.life > 0);
+    if (this.parts.length || this.rings.length) requestAnimationFrame(() => this.loop());
+    else { this.running = false; c.clearRect(0, 0, innerWidth, innerHeight); }
+  },
+};
+
+/* =====================================================================
+   Game state & helpers
+   ===================================================================== */
+const $ = s => document.querySelector(s);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const COLORS = { 1: '#ff7d8c', 2: '#5cf2c7', 3: '#ffe46b', 9: '#ffd36b' };
+const CNAME = { 1: '코랄', 2: '민트', 3: '옐로우' };
+const SPAWN_EVERY = 2, SPAWN_COUNT = 2;
+const PIN_SVG = '<svg viewBox="0 0 24 24"><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="#d3d9ff" stroke-width="2.3" stroke-linecap="round"/><rect x="5.5" y="11" width="13" height="9.2" rx="2.3" fill="#d3d9ff"/><circle cx="12" cy="15.3" r="1.7" fill="#1b2253"/></svg>';
+const S = {
+  stage: 0, board: null, turn: 'P1', round: 1, score: 0, stageStartScore: 0,
+  untilSpawn: SPAWN_EVERY, shields: 0, pending: [], sel: null, busy: false, over: false,
+  hover: null, hoverKey: null, peek: false, bonus: false, tileEls: [], cs: 64, g: 32,
+  stats: { pops: 0, maxCombo: 0, folds: 0 },
+};
+const boardEl = $('#board'), wrapEl = $('#boardWrap'), tilesEl = $('#tiles'), ghostEl = $('#ghost'), marksEl = $('#marks'), flapsEl = $('#flaps');
+const pos = (el, r, c) => { el.style.left = `calc(var(--cs) * ${c})`; el.style.top = `calc(var(--cs) * ${r})`; return el; };
+const div = (cls, html) => { const d = document.createElement('div'); if (cls) d.className = cls; if (html) d.innerHTML = html; return d; };
+function makeTile(v) {
+  const el = div('tile ' + (v === PIN ? 'pin' : 't' + v));
+  el.appendChild(div('tf', v === PIN ? PIN_SVG : ''));
+  return el;
+}
+function cellCenter(r, c) {
+  const rc = boardEl.getBoundingClientRect();
+  return [rc.left + (c + .5) * S.cs, rc.top + (r + .5) * S.cs];
+}
+function setBusy(b) { S.busy = b; document.body.classList.toggle('busy', b); }
+function setMsg(html, cls = '') { const m = $('#msg'); m.innerHTML = html; m.className = cls; }
+function floatText(x, y, text, color = '#fff', size = 18) {
+  const f = div('float'); f.textContent = text; f.style.left = x + 'px'; f.style.top = y + 'px'; f.style.color = color; f.style.fontSize = size + 'px';
+  $('#floats').appendChild(f); setTimeout(() => f.remove(), 1100);
+}
+function banner(title, sub, color) {
+  const b = $('#banner'); b.querySelector('h3').textContent = title; b.querySelector('p').textContent = sub || '';
+  b.style.setProperty('--bc', color || '#fff'); b.classList.remove('show'); void b.offsetWidth; b.classList.add('show');
+}
+function flash(el, cls) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
+
+/* ---------- layout ---------- */
+function buildCells() {
+  const cells = $('#cells'); cells.innerHTML = '';
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { const d = pos(div('cell'), r, c); d.dataset.r = r; d.dataset.c = c; cells.appendChild(d); }
+  const arrows = $('#arrows'); arrows.innerHTML = '';
+  const mk = (axis, idx, dir, sym, l, t, w, h) => {
+    const b = document.createElement('button'); b.className = 'arw'; b.textContent = sym;
+    b.style.left = l; b.style.top = t; b.style.width = w; b.style.height = h;
+    b.dataset.axis = axis; b.dataset.idx = idx; b.dataset.dir = dir;
+    b.title = (axis === 'R' ? `${idx + 1}행` : `${idx + 1}열`) + ' 밀기';
+    arrows.appendChild(b);
+  };
+  for (let i = 0; i < N; i++) {
+    mk('R', i, -1, '◀', 'calc(var(--g) * -1)', `calc(var(--cs) * ${i})`, 'var(--g)', 'var(--cs)');
+    mk('R', i, 1, '▶', 'calc(var(--cs) * 6)', `calc(var(--cs) * ${i})`, 'var(--g)', 'var(--cs)');
+    mk('C', i, -1, '▲', `calc(var(--cs) * ${i})`, 'calc(var(--g) * -1)', 'var(--cs)', 'var(--g)');
+    mk('C', i, 1, '▼', `calc(var(--cs) * ${i})`, 'calc(var(--cs) * 6)', 'var(--cs)', 'var(--g)');
+  }
+}
+function layout() {
+  const fixed = $('#hud').offsetHeight + $('#msg').offsetHeight + $('#controls').offsetHeight + ($('#legend').offsetHeight || 0) + ($('#coach').offsetHeight || 0) + 56;
+  const cs = Math.max(34, Math.floor(Math.min(78, (innerWidth - 24) / 7, (innerHeight - fixed) / 7)));
+  S.cs = cs; S.g = Math.round(cs * .5);
+  document.documentElement.style.setProperty('--cs', cs + 'px');
+  document.documentElement.style.setProperty('--g', S.g + 'px');
+  FX.resize();
+}
+
+/* ---------- rendering ---------- */
+function render() {
+  tilesEl.innerHTML = '';
+  S.tileEls = Array.from({ length: N }, () => Array(N).fill(null));
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    const v = S.board[r][c]; if (!v) continue;
+    const el = pos(makeTile(v), r, c); tilesEl.appendChild(el); S.tileEls[r][c] = el;
+  }
+  document.querySelectorAll('.cell').forEach(el => {
+    const r = +el.dataset.r, c = +el.dataset.c;
+    el.classList.toggle('sel', !!S.sel && S.sel[0] === r && S.sel[1] === c);
+    el.classList.toggle('cand', !!S.sel && canSwap(S.board, S.sel, [r, c]));
+  });
+  document.querySelectorAll('.arw').forEach(b => { b.disabled = !canShift(S.board, b.dataset.axis, +b.dataset.idx); });
+  renderMarks(); updateHUD();
+}
+function renderMarks() {
+  marksEl.innerHTML = '';
+  if (S.untilSpawn !== 1 || S.shields > 0) return;
+  for (const p of S.pending) {
+    if (S.board[p.r][p.c] !== EMPTY) continue;
+    const m = pos(div('sp-mark'), p.r, p.c); m.style.setProperty('--c', COLORS[p.v]); marksEl.appendChild(m);
+  }
+}
+function updateHUD() {
+  $('#stageNo').textContent = S.tutorial ? 'T' : S.stage + 1;
+  $('#stageName').textContent = S.tutorial ? '튜토리얼' : STAGES[S.stage].name;
+  $('#pinCount').textContent = countPins(S.board);
+  $('#roundNo').textContent = S.round;
+  $('#spawnIn').textContent = S.untilSpawn;
+  $('#spawnInfo').className = S.untilSpawn === 1 && !S.shields ? 'warn' : '';
+  $('#shieldInfo').hidden = !S.shields; $('#shieldN').textContent = S.shields;
+  $('#score').textContent = S.score.toLocaleString();
+  $('#p1Card').classList.toggle('active', S.turn === 'P1');
+  $('#p2Card').classList.toggle('active', S.turn === 'P2');
+  $('#btnPeek').classList.toggle('on', S.peek);
+}
+
+/* ---------- ghost preview ---------- */
+function regionOf(plan) {
+  const { axis, k, side } = plan;
+  if (axis === 'V') return side === 'A' ? { r0: 0, r1: N, c0: 0, c1: k } : { r0: 0, r1: N, c0: k, c1: N };
+  return side === 'A' ? { r0: 0, r1: k, c0: 0, c1: N } : { r0: k, r1: N, c0: 0, c1: N };
+}
+function clearGhost() { ghostEl.innerHTML = ''; document.querySelectorAll('.cell.lineHL').forEach(e => e.classList.remove('lineHL')); }
+function renderGhost(plan) {
+  clearGhost();
+  const { axis, k, side } = plan, R = regionOf(plan);
+  const state = plan.blocked ? 'bad' : plan.tiles ? '' : 'null';
+  const reg = div('g-region ' + state);
+  Object.assign(reg.style, { left: `calc(var(--cs) * ${R.c0})`, top: `calc(var(--cs) * ${R.r0})`, width: `calc(var(--cs) * ${R.c1 - R.c0})`, height: `calc(var(--cs) * ${R.r1 - R.r0})` });
+  ghostEl.appendChild(reg);
+  const cr = div('g-crease ' + (plan.blocked ? 'bad' : ''));
+  if (axis === 'V') Object.assign(cr.style, { left: `calc(var(--cs) * ${k} - 1.5px)`, top: 'calc(var(--g) * -.45)', width: '3px', height: 'calc(var(--cs) * 6 + var(--g) * .9)' });
+  else Object.assign(cr.style, { top: `calc(var(--cs) * ${k} - 1.5px)`, left: 'calc(var(--g) * -.45)', height: '3px', width: 'calc(var(--cs) * 6 + var(--g) * .9)' });
+  ghostEl.appendChild(cr);
+  const arrow = axis === 'V' ? (side === 'A' ? '⟶' : '⟵') : (side === 'A' ? '↓' : '↑');
+  for (const end of [-.5, 6.5]) {
+    const d = div('g-dir ' + (plan.blocked ? 'bad' : ''), arrow);
+    if (axis === 'V') { d.style.left = `calc(var(--cs) * ${k})`; d.style.top = end < 0 ? 'calc(var(--g) * -.5)' : 'calc(var(--cs) * 6 + var(--g) * .5)'; }
+    else { d.style.top = `calc(var(--cs) * ${k})`; d.style.left = end < 0 ? 'calc(var(--g) * -.5)' : 'calc(var(--cs) * 6 + var(--g) * .5)'; }
+    ghostEl.appendChild(d);
+  }
+  for (const p of plan.pairs) {
+    if (p.type === 'empty') continue;
+    if (p.type === 'pinblock') { ghostEl.appendChild(pos(div('g-x'), ...p.s)); continue; }
+    ghostEl.appendChild(pos(div('g-src'), ...p.s));
+    const gt = pos(makeTile(p.sv), ...p.t); gt.className += ' gt ' + (axis === 'V' ? 'mx' : 'my');
+    ghostEl.appendChild(gt);
+    if (p.type === 'pop') ghostEl.appendChild(pos(div('g-pop'), ...p.t));
+    if (p.type === 'clash' || p.type === 'pinhit') ghostEl.appendChild(pos(div('g-x'), ...p.t));
+  }
+  for (const [r, c] of plan.releases) ghostEl.appendChild(pos(div('g-rel'), r, c));
+}
+function describePlan(plan) {
+  const cnt = t => plan.pairs.filter(p => p.type === t).length;
+  const who = S.turn === 'P1' ? '<b>[미리보기]</b> ' : '';
+  if (plan.blocked) {
+    const parts = [];
+    if (cnt('clash')) parts.push(`다른 색 충돌 ${cnt('clash')}곳`);
+    if (cnt('pinblock')) parts.push(`핀이 접히는 면을 고정 ${cnt('pinblock')}곳`);
+    if (cnt('pinhit')) parts.push(`타일이 핀에 부딪힘 ${cnt('pinhit')}곳`);
+    setMsg(`${who}✕ 접을 수 없음 — ${parts.join(' · ')}`, 'bad');
+  } else if (!plan.tiles) setMsg(`${who}접히는 쪽이 비어 있어 아무 일도 일어나지 않습니다.`, 'warn');
+  else {
+    const n = plan.pops.length, rel = plan.releases.length, mv = cnt('move');
+    let s = `${who}✦ 터짐 <b>${n}</b> · 🔓 핀 해제 <b>${rel}</b> · 이동 <b>${mv}</b>`;
+    if (n >= 3) s += ' — <b style="color:var(--gold)">시너지 콤보!</b>';
+    setMsg(s, n ? 'good' : 'ok');
+  }
+}
+function renderShiftGhost(axis, idx, dir) {
+  clearGhost();
+  const after = doShift(S.board, axis, idx, dir);
+  for (const [r, c] of lineCells(axis, idx)) {
+    document.querySelector(`.cell[data-r="${r}"][data-c="${c}"]`).classList.add('lineHL');
+    const v = after[r][c]; if (!isTile(v)) continue;
+    const g = pos(makeTile(v), r, c); g.className += ' g-shift'; ghostEl.appendChild(g);
+  }
+  const fl = legalFolds(after).filter(p => p.pops.length);
+  setMsg(`${axis === 'R' ? (idx + 1) + '행' : (idx + 1) + '열'}을 ${dir > 0 ? (axis === 'R' ? '오른쪽' : '아래') : (axis === 'R' ? '왼쪽' : '위')}으로 1칸 밀기 (끝 칸은 반대편으로 순환)` +
+    (fl.length ? ` · 이후 터뜨릴 수 있는 접기 <b>${fl.length}</b>개` : ''), 'ok');
+}
+
+/* =====================================================================
+   Turn flow
+   ===================================================================== */
+function defaultMsg() {
+  if (S.tutorial && S.turn === 'P1') return setMsg('🎓 아래 안내 카드를 따라 해 보세요.', 'warn');
+  if (S.turn === 'P1') {
+    if (S.peek) return setMsg('👁 미리보기 모드 — 격자선 위에 올려 접기 결과를 확인하세요. (실행은 P2만)', 'ok');
+    return setMsg(S.sel ? '교환할 <b>인접 칸</b>을 누르세요. (같은 칸을 다시 누르면 취소)' : '<b>P1 시프터</b> — 인접한 두 칸을 차례로 눌러 교환하거나, 가장자리 화살표로 핀 없는 줄을 1칸 미세요.', 'ok');
+  }
+  if (!legalFolds(S.board).length) return setMsg('접을 수 있는 선이 없습니다. <b>접기 패스</b>로 라운드를 넘기세요.', 'warn');
+  setMsg(`<b>${S.bonus ? '보너스 턴! ' : ''}P2 폴더</b> — 격자선 위에 올리면 미리보기, 클릭하면 접힙니다. 가운데 선은 커서가 있는 쪽이 넘어갑니다.`, 'ok');
+}
+function anyFoldReachable(b) {
+  if (legalFolds(b).length) return true;
+  return shifterMoves(b).some(m => legalFolds(applyShifter(b, m)).length > 0);
+}
+function setTurn(t, silent) {
+  S.turn = t; S.sel = null; S.hover = null; S.hoverKey = null; S.peek = false;
+  document.body.classList.toggle('turn-P1', t === 'P1'); document.body.classList.toggle('turn-P2', t === 'P2');
+  clearGhost(); render(); setBusy(false);
+  $('#btnPassP2').classList.remove('pulse');
+  if (t === 'P1') {
+    if (countEmpty(S.board) === 0 && !anyFoldReachable(S.board)) return gameOver('보드가 가득 찼고, 어떤 설계로도 더 이상 접을 수 없습니다.');
+    if (!silent) { banner('P1 · 시프터', '판 설계', 'var(--p1)'); Sound.turn('P1'); }
+  } else {
+    const legal = legalFolds(S.board);
+    if (!legal.length) {
+      if (countEmpty(S.board) === 0) return gameOver('보드가 가득 찼고 합법적인 접기가 하나도 없습니다.');
+      $('#btnPassP2').classList.add('pulse');
+    }
+    if (!silent) { banner(S.bonus ? 'BONUS · 폴더' : 'P2 · 폴더', '공간 집행', 'var(--p2)'); Sound.turn('P2'); }
+  }
+  defaultMsg();
+  if (S.tutorial && t === 'P2' && S.tstep === 1) tutStep(2);
+}
+function startStage(i, keepScore = true) {
+  endTutorial();
+  S.stage = i; S.board = parseBoard(STAGES[i].rows);
+  S.round = 1; S.untilSpawn = SPAWN_EVERY; S.shields = 0; S.pending = []; S.bonus = false; S.over = false;
+  if (!keepScore) S.score = 0;
+  S.stageStartScore = S.score; S.stats = { pops: 0, maxCombo: 0, folds: 0 };
+  setTurn('P1', true);
+  banner(`STAGE ${i + 1}`, STAGES[i].name, 'var(--gold)');
+  setMsg('💡 ' + STAGES[i].hint, 'warn');
+  setTimeout(() => { if (S.turn === 'P1' && S.round === 1 && !S.busy && !S.sel) defaultMsg(); }, 6000);
+}
+function restartStage() { S.score = S.stageStartScore; if (S.tutorial) startTutorial(); else startStage(S.stage); }
+function pickPending() {
+  const empties = [];
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (S.board[r][c] === EMPTY) empties.push([r, c]);
+  S.pending = [];
+  for (let i = 0; i < SPAWN_COUNT && empties.length; i++) {
+    const [r, c] = empties.splice(Math.floor(Math.random() * empties.length), 1)[0];
+    S.pending.push({ r, c, v: 1 + Math.floor(Math.random() * 3) });
+  }
+}
+async function doSpawn() {
+  if (S.shields > 0) {
+    S.shields--; S.pending = []; Sound.shield();
+    const rc = boardEl.getBoundingClientRect();
+    floatText(rc.left + rc.width / 2, rc.top + rc.height / 2, '🛡 방해 타일 생성 억제!', '#5cf2c7', 22);
+    await wait(700); return;
+  }
+  const placed = [];
+  for (const p of S.pending) {
+    let { r, c } = p;
+    if (S.board[r][c] !== EMPTY) {
+      const empties = [];
+      for (let rr = 0; rr < N; rr++) for (let cc = 0; cc < N; cc++) if (S.board[rr][cc] === EMPTY) empties.push([rr, cc]);
+      if (!empties.length) break;
+      [r, c] = empties[Math.floor(Math.random() * empties.length)];
+    }
+    S.board[r][c] = p.v; placed.push([r, c, p.v]);
+  }
+  S.pending = [];
+  if (!placed.length) return;
+  render();
+  placed.forEach(([r, c, v], i) => {
+    const el = S.tileEls[r][c]; if (el) el.classList.add('spawned');
+    const [x, y] = cellCenter(r, c); setTimeout(() => FX.burst(x, y, COLORS[v], 12, .6), 120);
+  });
+  Sound.spawn();
+  const rc = boardEl.getBoundingClientRect();
+  floatText(rc.left + rc.width / 2, rc.top - 6, `⚠ 방해 타일 ${placed.length}개 생성`, '#ff9aa8', 16);
+  await wait(560);
+}
+async function endRound() {
+  setBusy(true);
+  S.bonus = false; S.round++; S.untilSpawn--;
+  if (S.untilSpawn <= 0) { await doSpawn(); S.untilSpawn = SPAWN_EVERY; }
+  if (S.untilSpawn === 1) pickPending();
+  setTurn('P1');
+}
+
+/* ---------- P1: shifter ---------- */
+async function p1Swap(a, c) {
+  setBusy(true); Sound.click(); clearGhost();
+  const cs = S.cs, dx = (c[1] - a[1]) * cs, dy = (c[0] - a[0]) * cs, anims = [];
+  const ea = S.tileEls[a[0]][a[1]], ec = S.tileEls[c[0]][c[1]];
+  const opt = { duration: 190, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' };
+  if (ea) anims.push(ea.animate([{ transform: 'none' }, { transform: `translate(${dx}px,${dy}px)` }], opt).finished);
+  if (ec) anims.push(ec.animate([{ transform: 'none' }, { transform: `translate(${-dx}px,${-dy}px)` }], opt).finished);
+  await Promise.all(anims);
+  S.board = doSwap(S.board, a, c); S.sel = null; render();
+  await wait(80);
+  setTurn('P2');
+}
+async function p1Shift(axis, idx, dir) {
+  setBusy(true); Sound.slide(); clearGhost();
+  const cs = S.cs, dx = axis === 'R' ? dir * cs : 0, dy = axis === 'C' ? dir * cs : 0, anims = [];
+  lineCells(axis, idx).forEach(([r, c], i) => {
+    const el = S.tileEls[r][c]; if (!el) return;
+    const wraps = (dir > 0 && i === N - 1) || (dir < 0 && i === 0);
+    anims.push(el.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${dx}px,${dy}px)`, opacity: wraps ? 0 : 1 }],
+      { duration: 230, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' }).finished);
+  });
+  await Promise.all(anims);
+  S.board = doShift(S.board, axis, idx, dir); render();
+  const [er, ec] = lineCells(axis, idx)[dir > 0 ? 0 : N - 1];
+  const el = S.tileEls[er][ec];
+  if (el) await el.animate([{ transform: `translate(${-dx}px,${-dy}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 200, easing: 'ease-out' }).finished;
+  await wait(60);
+  setTurn('P2');
+}
+
+/* ---------- P2: folder ---------- */
+function rotFor(plan, deg) {
+  const { axis, side } = plan;
+  if (axis === 'V') return `rotateY(${side === 'A' ? deg : -deg}deg)`;
+  return `rotateX(${side === 'A' ? -deg : deg}deg)`;
+}
+function makeFlap(plan, withBack) {
+  const R = regionOf(plan), { axis, side } = plan;
+  const flap = div('flap');
+  Object.assign(flap.style, { left: `calc(var(--cs) * ${R.c0})`, top: `calc(var(--cs) * ${R.r0})`, width: `calc(var(--cs) * ${R.c1 - R.c0})`, height: `calc(var(--cs) * ${R.r1 - R.r0})` });
+  flap.style.transformOrigin = axis === 'V' ? (side === 'A' ? 'right center' : 'left center') : (side === 'A' ? 'center bottom' : 'center top');
+  const front = div('face front'), back = div('face back');
+  back.style.transform = axis === 'V' ? 'rotateY(180deg)' : 'rotateX(180deg)';
+  const fs = div('shade'), bs = div('shade');
+  if (axis === 'H') { fs.style.background = bs.style.background = 'linear-gradient(180deg,rgba(0,0,0,.55),rgba(255,255,255,.08))'; }
+  const backMap = {};
+  for (let r = R.r0; r < R.r1; r++) for (let c = R.c0; c < R.c1; c++) {
+    const v = S.board[r][c]; if (!v) continue;
+    front.appendChild(pos(makeTile(v), r - R.r0, c - R.c0));
+    if (withBack && v !== PIN) {
+      // mirrored placement inside the back face so the tile lands on its target when the flap turns over
+      const br = axis === 'H' ? R.r1 - 1 - r : r - R.r0, bc = axis === 'V' ? R.c1 - 1 - c : c - R.c0;
+      const bt = pos(makeTile(v), br, bc); back.appendChild(bt); backMap[r + ',' + c] = bt;
+    }
+  }
+  front.appendChild(fs); back.appendChild(bs);
+  flap.appendChild(front); if (withBack) flap.appendChild(back);
+  flapsEl.appendChild(flap);
+  return { flap, front, back, fs, bs, backMap };
+}
+function hideSources(plan, hide) {
+  for (const p of plan.pairs) { const el = S.tileEls[p.s[0]][p.s[1]]; if (el) el.classList.toggle('hidden', hide); }
+}
+async function blockedFold(plan) {
+  setBusy(true); Sound.buzz();
+  renderGhost(plan); describePlan(plan);
+  const pinned = plan.pairs.some(p => p.type === 'pinblock');
+  const F = makeFlap(plan, false); hideSources(plan, true);
+  flash(wrapEl, 'shake'); flash($('#redFlash'), 'on');
+  const lift = pinned ? 9 : 30;
+  await F.flap.animate([
+    { transform: `translateZ(1px) ${rotFor(plan, 0)}` },
+    { transform: `translateZ(1px) ${rotFor(plan, lift)}`, offset: .35 },
+    { transform: `translateZ(1px) ${rotFor(plan, -2)}`, offset: .75 },
+    { transform: `translateZ(1px) ${rotFor(plan, 0)}` },
+  ], { duration: 480, easing: 'ease-out' }).finished;
+  F.flap.remove(); hideSources(plan, false);
+  const rc = boardEl.getBoundingClientRect();
+  floatText(rc.left + rc.width / 2, rc.top + rc.height / 2, pinned ? 'PINNED!' : 'BLOCKED!', '#ff4d6d', 26);
+  setBusy(false);
+  setTimeout(() => wrapEl.classList.remove('shake'), 500);
+}
+async function executeFold(plan) {
+  setBusy(true); clearGhost(); Sound.whoosh();
+  const F = makeFlap(plan, true); hideSources(plan, true);
+  const T = deg => ({ transform: `translateZ(1px) ${rotFor(plan, deg)}` });
+  const dur = 600, ease = 'cubic-bezier(.6,.02,.3,1)';
+  F.fs.animate([{ opacity: 0 }, { opacity: .7, offset: .5 }, { opacity: .7 }], { duration: dur, easing: ease, fill: 'forwards' });
+  F.bs.animate([{ opacity: .7 }, { opacity: .7, offset: .5 }, { opacity: .05 }], { duration: dur, easing: ease, fill: 'forwards' });
+  await F.flap.animate([T(0), T(180)], { duration: dur, easing: ease, fill: 'forwards' }).finished;
+  Sound.thump(); flash(boardEl, 'thump');
+
+  // pops: the folded tile and the tile beneath burst together; each pop climbs the scale
+  const popPairs = plan.pairs.filter(p => p.type === 'pop');
+  const n = popPairs.length;
+  for (let i = 0; i < n; i++) {
+    const p = popPairs[i];
+    const tEl = S.tileEls[p.t[0]][p.t[1]], bEl = F.backMap[p.s[0] + ',' + p.s[1]];
+    if (tEl) tEl.classList.add('popping'); if (bEl) bEl.classList.add('popping');
+    const [x, y] = cellCenter(...p.t);
+    FX.burst(x, y, COLORS[p.sv], 30 + i * 6, 1 + i * .12); FX.burst(x, y, '#ffffff', 8, .7);
+    Sound.pop(i + 1);
+    const gain = 100 * (i + 1);
+    S.score += gain; floatText(x, y - 8, '+' + gain, COLORS[p.sv], 16 + i * 2);
+    await wait(i < n - 1 ? 110 : 40);
+  }
+  if (n >= 3) {
+    const rc = boardEl.getBoundingClientRect();
+    floatText(rc.left + rc.width / 2, rc.top + rc.height * .42, `SYNERGY ×${n}`, '#ffd36b', 34);
+    Sound.combo();
+  }
+  await wait(n ? 260 : 120);
+  if (plan.releases.length) {
+    for (const [r, c] of plan.releases) {
+      const el = S.tileEls[r][c]; if (el) el.classList.add('releasing');
+      const [x, y] = cellCenter(r, c); FX.sparkle(x, y, '#ffd36b', 22); floatText(x, y - 10, '🔓 +300', '#ffd36b', 15);
+      S.score += 300;
+    }
+    Sound.release(); flash($('#pinsBox'), 'bump');
+    await wait(420);
+  }
+  // commit, then the paper unfolds back empty
+  S.board = plan.after; render();
+  F.back.querySelectorAll('.tile').forEach(e => e.remove());
+  F.bs.animate([{ opacity: .05 }, { opacity: .6, offset: .5 }, { opacity: .6 }], { duration: 440, fill: 'forwards' });
+  F.fs.animate([{ opacity: .6 }, { opacity: .6, offset: .5 }, { opacity: 0 }], { duration: 440, fill: 'forwards' });
+  await F.flap.animate([T(180), T(0)], { duration: 440, easing: 'cubic-bezier(.35,.6,.3,1)', fill: 'forwards' }).finished;
+  await F.flap.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, fill: 'forwards' }).finished;
+  F.flap.remove();
+  S.stats.pops += n; S.stats.maxCombo = Math.max(S.stats.maxCombo, n); S.stats.folds++;
+  updateHUD();
+}
+async function tryFold(plan) {
+  if (S.busy || S.over) return;
+  if (plan.blocked) return blockedFold(plan);
+  if (!plan.tiles) {
+    setMsg('접히는 쪽이 비어 있어 접어도 아무 일도 일어나지 않습니다.', 'warn'); flash(wrapEl, 'shake'); Sound.click(); return;
+  }
+  await executeFold(plan);
+  if (countPins(S.board) === 0) return stageClear();
+  const n = plan.pops.length;
+  if (n >= 3) {
+    const pick = await modal({
+      title: `<small>SYNERGY COMBO ×${n}</small>시너지 콤보!`,
+      html: `한 번의 접기로 <b class="kg">${n}쌍</b>을 터뜨렸습니다. 팀 보상을 고르세요.
+        <div class="choices">
+          <div class="choice" data-val="bonus"><span class="ic">⟳</span><b>보너스 턴</b><span>폴더(P2)가 라운드가 끝나기 전에 한 번 더 접습니다.</span></div>
+          <div class="choice" data-val="shield"><span class="ic">🛡</span><b>생성 억제</b><span>다음 방해 타일 생성 1회를 막습니다.</span></div>
+        </div>`,
+      buttons: [],
+    });
+    if (pick === 'bonus') {
+      S.bonus = true; setTurn('P2');
+      if (!legalFolds(S.board).length) { setMsg('보너스 턴이지만 접을 수 있는 선이 없습니다.', 'warn'); await wait(900); return endRound(); }
+      return;
+    }
+    S.shields++; Sound.shield(); updateHUD(); renderMarks();
+  }
+  endRound();
+}
+
+/* ---------- end states ---------- */
+async function stageClear() {
+  if (S.tutorial) return tutorialDone();
+  S.over = true; setBusy(true);
+  const bonus = 1000 + Math.max(0, 12 - S.round) * 150;
+  S.score += bonus; updateHUD();
+  Sound.clear(); FX.confetti(); banner('UNLOCKED', '모든 고정 핀 해제', 'var(--gold)');
+  await wait(1100);
+  const last = S.stage === STAGES.length - 1;
+  const v = await modal({
+    title: last ? '<small>ALL STAGES CLEAR</small>완벽한 접기!' : `<small>STAGE ${S.stage + 1} CLEAR</small>${STAGES[S.stage].name} 해제`,
+    html: (last ? '다섯 개의 판을 모두 풀었습니다. 시프터와 폴더의 호흡이 완벽했어요.' : '모든 고정 핀이 풀렸습니다!') +
+      `<div class="statgrid"><div><b>${S.round}</b>라운드</div><div><b>${S.stats.pops}</b>터뜨린 쌍</div><div><b>×${S.stats.maxCombo}</b>최대 콤보</div></div>
+       <div class="statgrid"><div><b>+${bonus.toLocaleString()}</b>클리어 보너스</div><div style="grid-column:span 2"><b>${S.score.toLocaleString()}</b>총점</div></div>`,
+    buttons: last ? [{ label: '처음부터 다시', value: 'restart', cls: 'primary big' }] : [{ label: '↺ 다시 하기', value: 'retry' }, { label: '다음 스테이지 ▶', value: 'next', cls: 'primary big' }],
+  });
+  if (v === 'next') startStage(S.stage + 1);
+  else if (v === 'retry') restartStage();
+  else startStage(0, false);
+}
+async function gameOver(reason) {
+  S.over = true; setBusy(true); Sound.over();
+  flash(wrapEl, 'shake'); flash($('#redFlash'), 'on');
+  await wait(600);
+  const v = await modal({
+    title: '<small>GAME OVER</small>판이 잠겼습니다',
+    html: `${reason}<div class="statgrid"><div><b>${countPins(S.board)}</b>남은 핀</div><div><b>${S.round}</b>라운드</div><div><b>${S.score.toLocaleString()}</b>점수</div></div>`,
+    buttons: [{ label: '↺ 스테이지 다시', value: 'retry', cls: 'primary big' }],
+  });
+  restartStage();
+}
+
+/* ---------- modal ---------- */
+let modalResolve = null;
+function modal({ title, html, buttons, onOpen }) {
+  return new Promise(res => {
+    const m = $('#modal');
+    m.innerHTML = `<div class="card"><h2>${title}</h2><div class="mbody">${html}</div><div class="mbtns"></div></div>`;
+    const done = v => { Sound.init(); Sound.click(); m.classList.remove('show'); modalResolve = null; res(v); };
+    modalResolve = done;
+    for (const b of buttons) {
+      const el = document.createElement('button'); el.className = 'btn ' + (b.cls || ''); el.innerHTML = b.label;
+      el.onclick = () => done(b.value); m.querySelector('.mbtns').appendChild(el);
+    }
+    m.querySelectorAll('[data-val]').forEach(el => el.addEventListener('click', () => done(el.dataset.val)));
+    m.classList.add('show');
+    if (onOpen) onOpen(m);
+  });
+}
+const HELP_HTML = () => `
+  <b>2D 보드를 종이처럼 접어</b> 같은 색 타일을 거울 대칭으로 포개 터뜨리고, 모든 <b class="kg">고정 핀</b>을 해제하세요.
+  <h4>📐 접기 규칙</h4>
+  <ul>
+    <li>격자선을 누르면 <b>더 작은 쪽</b>이 선을 축으로 뒤집혀 반대쪽 위로 포개집니다. 가운데 선은 커서가 있는 쪽이 넘어갑니다.</li>
+    <li><b class="km">같은 색 + 같은 색</b> → 둘 다 터지고, 그 칸의 상하좌우에 있는 핀이 함께 풀립니다.</li>
+    <li><b>타일 + 빈칸</b> → 타일이 그대로 옮겨집니다.</li>
+    <li><b class="kr">다른 색끼리</b> 겹치거나, 핀이 <b>접히는 면에 박혀</b> 있거나, 타일이 <b>핀 위에 떨어지면</b> → 충돌. 접을 수 없습니다.</li>
+  </ul>
+  <h4>🤝 2인 협동 (한 화면에서 번갈아)</h4>
+  <ul>
+    <li><b class="k1">P1 시프터</b>: 인접한 두 칸 교환 <i>또는</i> 핀 없는 한 줄을 1칸 밀기(끝은 반대편으로 순환). 👁 버튼으로 접기 결과를 미리 볼 수 있어요.</li>
+    <li><b class="k2">P2 폴더</b>: 격자선을 골라 보드를 접습니다. 올려 두면 반투명 거울 미리보기가 보입니다.</li>
+    <li>한 번에 <b class="kg">3쌍 이상</b> 터뜨리면 시너지 콤보 → 보너스 턴 또는 방해 타일 생성 억제.</li>
+    <li>2라운드마다 빈칸에 방해 타일 2개가 생깁니다(점선 원으로 예고). 보드가 꽉 차고 접을 곳이 없으면 게임 오버.</li>
+  </ul>
+  <h4>스테이지 선택</h4>
+  <div class="stages">${STAGES.map((s, i) => `<button data-val="${i}" class="${i === S.stage ? 'cur' : ''}" title="${s.name}">${i + 1}</button>`).join('')}</div>`;
+function tutorialSeen() { try { return localStorage.getItem('foldlock.tutorial') === 'done'; } catch { return false; } }
+async function showHelp(first) {
+  const busyBefore = S.busy; setBusy(true);
+  const buttons = !first ? [{ label: '🎓 튜토리얼', value: 'tut' }, { label: '계속하기', value: 'go', cls: 'primary big' }]
+    : tutorialSeen() ? [{ label: '🎓 튜토리얼', value: 'tut' }, { label: '▶ 게임 시작', value: 'go', cls: 'primary big' }]
+    : [{ label: '바로 시작', value: 'go' }, { label: '🎓 튜토리얼 시작 (추천)', value: 'tut', cls: 'primary big' }];
+  const v = await modal({ title: '<small>FOLD-LOCK · 2P CO-OP PUZZLE</small>폴드-락', html: HELP_HTML(), buttons });
+  setBusy(busyBefore);
+  if (v === 'tut') return startTutorial();
+  if (v !== 'go') return startStage(+v, false);
+  if (first) startStage(S.stage, false);
+}
+
+/* ---------- tutorial: one guided round on a tiny board ---------- */
+const TUT_ROWS = ['..#...', '.CC...', '......', '.M.M#.', '......', '.Y....'];
+const TUT_SWAP = [[3, 1], [3, 0]];
+const TSTEPS = [
+  { who: '목표', title: '고정 핀 2개를 풀어라', next: true, spot: { pins: true },
+    text: '반짝이는 🔒 <b>고정 핀</b>은 직접 움직일 수 없어요. 핀 <b>바로 옆 칸</b>에서 같은 색 두 장이 포개져 터지면 핀이 풀립니다. 핀을 모두 풀면 클리어!' },
+  { who: 'P1', title: '시프터 — 판 설계', spot: { cells: TUT_SWAP },
+    text: '지금 접으면 민트 ◇가 짝을 못 만나요. 민트를 <b>왼쪽 끝 칸</b>으로 옮겨 봅시다. 반짝이는 <b>①</b> → <b>②</b> 칸을 차례로 누르세요.' },
+  { who: 'P2', title: '폴더 — 먼저 충돌부터', spot: { line: ['V', 4] },
+    text: '<b>4번째 세로선</b> 위에 마우스를 올려 보세요. (터치: 선을 한 번 탭) 접혔을 때 무슨 일이 생기는지 미리 보여 줍니다.' },
+  { who: 'P2', title: '빨간 ✕ = 충돌', spot: { line: ['V', 2] },
+    text: '오른쪽 두 열에 <b>핀이 박혀</b> 있어서 그쪽은 들어 올릴 수 없어요. 다른 색끼리 겹칠 때도 이렇게 막힙니다. 이번엔 <b>2번째 세로선</b>에 올려 보세요.' },
+  { who: 'P2', title: '거울 미리보기', spot: { line: ['V', 2] },
+    text: '왼쪽 두 열이 <b>거울처럼 뒤집혀</b> 포개질 자리가 반투명하게 보이죠? <b>✦</b>는 터짐, <b>금색 링</b>은 풀릴 핀이에요. <b>클릭</b>해서 접으세요! (터치: 한 번 더 탭)' },
+];
+function startTutorial() {
+  S.tutorial = true; S.tstep = -1;
+  S.board = parseBoard(TUT_ROWS);
+  S.round = 1; S.untilSpawn = SPAWN_EVERY; S.shields = 0; S.pending = []; S.bonus = false; S.over = false;
+  S.stageStartScore = S.score; S.stats = { pops: 0, maxCombo: 0, folds: 0 };
+  document.body.classList.add('tut'); $('#coach').hidden = false;
+  setTurn('P1', true);
+  banner('TUTORIAL', '보면서 배우기', 'var(--gold)');
+  tutStep(0);
+}
+function endTutorial() {
+  if (!S.tutorial) return;
+  S.tutorial = false; document.body.classList.remove('tut'); $('#coach').hidden = true; $('#tut').innerHTML = ''; layout();
+}
+function tutStep(i) {
+  S.tstep = i; const st = TSTEPS[i];
+  const who = $('#coachWho'); who.textContent = st.who; who.className = 'coach-who ' + st.who;
+  $('#coachTitle').textContent = st.title; $('#coachText').innerHTML = st.text;
+  $('#coachProg').textContent = `${i + 1} / ${TSTEPS.length}`;
+  $('#coachNext').hidden = !st.next;
+  if (i > 0) flash($('.coach-card'), 'thump');
+  layout(); renderTutSpot();
+}
+function renderTutSpot() {
+  const L = $('#tut'); L.innerHTML = '';
+  const st = TSTEPS[S.tstep]; if (!S.tutorial || !st) return;
+  if (st.spot.pins) for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (S.board[r][c] === PIN) L.appendChild(pos(div('tut-ring'), r, c));
+  if (st.spot.cells) st.spot.cells.forEach(([r, c], i) => L.appendChild(pos(div('tut-ring', `<b>${i + 1}</b>`), r, c)));
+  if (st.spot.line) {
+    const k = st.spot.line[1];
+    const ln = div('tut-line'); ln.style.left = `calc(var(--cs) * ${k})`; L.appendChild(ln);
+    const h = div('tut-hand', '👆'); h.style.left = `calc(var(--cs) * ${k})`; L.appendChild(h);
+  }
+}
+function tutOnHover(key) {
+  if (S.tstep === 2 && key === 'V4B') setTimeout(() => { if (S.tutorial && S.tstep === 2) tutStep(3); }, 700);
+  else if (S.tstep === 3 && key === 'V2A') tutStep(4);
+}
+function tutNudge(text) { flash($('.coach-card'), 'nudge'); Sound.click(); if (text) setMsg(text, 'warn'); }
+async function tutorialDone() {
+  S.over = true; setBusy(true);
+  try { localStorage.setItem('foldlock.tutorial', 'done'); } catch { }
+  $('#tut').innerHTML = '';
+  Sound.clear(); FX.confetti(); banner('TUTORIAL CLEAR', '핀 2개 해제', 'var(--gold)');
+  await wait(1100);
+  const v = await modal({
+    title: '<small>TUTORIAL CLEAR</small>이제 실전입니다!',
+    html: `기본기는 끝! 실전에서는 여기에 몇 가지가 더해져요.<ul>
+      <li><b class="k1">P1</b>은 교환 대신 가장자리 화살표로 <b>핀 없는 한 줄을 1칸 밀</b> 수도 있어요. 끝 칸은 반대편으로 순환합니다.</li>
+      <li>가운데 선(3번째 선)은 양쪽 크기가 같아서 <b>커서가 있는 쪽</b>이 넘어갑니다.</li>
+      <li><b class="kr">2라운드마다</b> 빈칸에 방해 타일 2개가 생겨요. 한 라운드 전에 점선 원으로 예고됩니다.</li>
+      <li>한 번에 <b class="kg">3쌍 이상</b> 터뜨리면 시너지 콤보 — 보너스 턴 또는 생성 억제를 고릅니다.</li>
+      <li>보드가 꽉 차고 접을 곳이 없으면 게임 오버.</li></ul>`,
+    buttons: [{ label: '↺ 다시 보기', value: 'again' }, { label: '스테이지 1 시작 ▶', value: 'go', cls: 'primary big' }],
+  });
+  if (v === 'again') { endTutorial(); startTutorial(); } else startStage(0, false);
+}
+$('#coachNext').onclick = () => { Sound.init(); Sound.click(); if (S.tutorial && S.tstep === 0) tutStep(1); };
+$('#coachSkip').onclick = () => { if (S.busy) return; Sound.init(); Sound.click(); startStage(0, false); };
+
+/* =====================================================================
+   Input
+   ===================================================================== */
+function localXY(e) { const rc = boardEl.getBoundingClientRect(); return [e.clientX - rc.left, e.clientY - rc.top]; }
+function pickLine(x, y) {
+  const cs = S.cs, lim = 6 * cs + S.g;
+  if (x < -S.g || y < -S.g || x > lim || y > lim) return null;
+  const fx = x / cs, fy = y / cs, kx = Math.round(fx), ky = Math.round(fy), dx = Math.abs(fx - kx), dy = Math.abs(fy - ky), th = .3;
+  let best = null;
+  if (kx >= 1 && kx <= 5 && dx < th && fy > -0.6 && fy < 6.6) best = { axis: 'V', k: kx, d: dx, off: fx - kx };
+  if (ky >= 1 && ky <= 5 && dy < th && fx > -0.6 && fx < 6.6 && (!best || dy < best.d)) best = { axis: 'H', k: ky, d: dy, off: fy - ky };
+  if (!best) return null;
+  best.side = best.k < 3 ? 'A' : best.k > 3 ? 'B' : (best.off < 0 ? 'A' : 'B');
+  return best;
+}
+const foldMode = () => !S.busy && !S.over && (S.turn === 'P2' || (S.turn === 'P1' && S.peek));
+function updateHover(e) {
+  if (!foldMode()) return;
+  const [x, y] = localXY(e), L = pickLine(x, y), key = L ? L.axis + L.k + L.side : null;
+  if (key === S.hoverKey) return;
+  S.hoverKey = key;
+  if (!L) { S.hover = null; clearGhost(); defaultMsg(); return; }
+  S.hover = planFold(S.board, L.axis, L.k, L.side); renderGhost(S.hover); describePlan(S.hover);
+  if (S.tutorial) tutOnHover(key);
+}
+wrapEl.addEventListener('pointermove', e => { if (e.pointerType !== 'touch') updateHover(e); });
+wrapEl.addEventListener('pointerleave', () => { if (foldMode() && S.hoverKey) { S.hover = null; S.hoverKey = null; clearGhost(); defaultMsg(); } });
+wrapEl.addEventListener('pointerup', e => {
+  if (e.target.closest('.arw') || S.busy || S.over) return;
+  Sound.init();
+  if (foldMode()) {
+    const [x, y] = localXY(e), L = pickLine(x, y);
+    if (!L) { if (e.pointerType === 'touch') { S.hoverKey = null; clearGhost(); defaultMsg(); } return; }
+    const key = L.axis + L.k + L.side;
+    if (e.pointerType === 'touch' && S.hoverKey !== key) { updateHover(e); setMsg($('#msg').innerHTML + (S.turn === 'P2' ? ' · <b>한 번 더 탭하면 접기</b>' : ''), $('#msg').className); return; }
+    if (S.turn !== 'P2') return;
+    if (S.tutorial && !((key === 'V4B' && S.tstep >= 2) || (key === 'V2A' && S.tstep === 4)))
+      return tutNudge(S.tstep === 3 ? '먼저 2번째 세로선 위에 올려 미리보기를 확인하세요.' : '튜토리얼에서는 반짝이는 선을 사용해 주세요.');
+    S.hoverKey = null;
+    tryFold(planFold(S.board, L.axis, L.k, L.side));
+    return;
+  }
+  if (S.turn !== 'P1') return;
+  const cellEl = document.elementFromPoint(e.clientX, e.clientY)?.closest('.cell'); if (!cellEl) return;
+  const rc = [+cellEl.dataset.r, +cellEl.dataset.c], v = S.board[rc[0]][rc[1]];
+  if (S.tutorial) {
+    if (S.tstep !== 1) return tutNudge('안내 카드의 <b>다음</b> 버튼을 눌러 주세요.');
+    if (!TUT_SWAP.some(([r, c]) => r === rc[0] && c === rc[1])) return tutNudge('반짝이는 두 칸을 차례로 눌러 주세요.');
+  }
+  if (S.sel) {
+    if (S.sel[0] === rc[0] && S.sel[1] === rc[1]) { S.sel = null; render(); defaultMsg(); return; }
+    if (canSwap(S.board, S.sel, rc)) { p1Swap(S.sel, rc); return; }
+  }
+  if (v === PIN) { setMsg('고정 핀은 움직일 수 없습니다. 이웃 칸에서 같은 색을 터뜨려 풀어야 해요.', 'bad'); flash(S.tileEls[rc[0]][rc[1]], 'shake'); S.sel = null; render(); return; }
+  S.sel = rc; Sound.click(); render(); defaultMsg();
+  if (!document.querySelector('.cell.cand')) setMsg('이 칸과 바꿀 수 있는 인접 칸이 없습니다. (빈칸끼리·같은 색끼리·핀은 교환 불가)', 'warn');
+});
+$('#arrows').addEventListener('click', e => {
+  const b = e.target.closest('.arw'); if (!b || b.disabled || S.busy || S.over || S.turn !== 'P1' || S.tutorial) return;
+  Sound.init(); S.sel = null; p1Shift(b.dataset.axis, +b.dataset.idx, +b.dataset.dir);
+});
+$('#arrows').addEventListener('pointerover', e => {
+  const b = e.target.closest('.arw'); if (!b || S.busy || S.turn !== 'P1') return;
+  if (b.disabled) {
+    clearGhost();
+    const hasPin = lineCells(b.dataset.axis, +b.dataset.idx).some(([r, c]) => S.board[r][c] === PIN);
+    setMsg(hasPin ? '핀이 박힌 줄은 밀 수 없습니다.' : '밀어도 달라지는 것이 없는 줄입니다.', 'warn'); return;
+  }
+  renderShiftGhost(b.dataset.axis, +b.dataset.idx, +b.dataset.dir);
+});
+$('#arrows').addEventListener('pointerout', e => { if (e.target.closest('.arw') && !S.busy && S.turn === 'P1') { clearGhost(); defaultMsg(); } });
+$('#btnPassP1').onclick = () => { if (S.busy || S.over || S.turn !== 'P1') return; Sound.init(); Sound.click(); setTurn('P2'); };
+$('#btnPassP2').onclick = () => { if (S.busy || S.over || S.turn !== 'P2') return; Sound.init(); Sound.click(); endRound(); };
+$('#btnPeek').onclick = () => {
+  if (S.busy || S.turn !== 'P1') return; Sound.init(); Sound.click();
+  S.peek = !S.peek; S.sel = null; S.hoverKey = null; clearGhost(); render(); defaultMsg();
+};
+$('#btnRestart').onclick = () => { if (S.busy && !S.over) return; Sound.init(); restartStage(); };
+$('#btnHelp').onclick = () => { if (S.busy && !S.over) return; Sound.init(); showHelp(false); };
+$('#btnSound').onclick = e => { Sound.init(); Sound.enabled = !Sound.enabled; e.currentTarget.classList.toggle('off', !Sound.enabled); };
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    if (modalResolve && !$('#modal .choice') && $('#modal .mbtns button')) { $('#modal .mbtns button:last-child').click(); return; }
+    if (S.sel) { S.sel = null; render(); defaultMsg(); }
+    if (S.peek) $('#btnPeek').click();
+  }
+});
+addEventListener('resize', () => { layout(); });
+
+/* ---------- boot ---------- */
+buildCells();
+S.board = parseBoard(STAGES[0].rows);
+layout(); render(); setTurn('P1', true);
+showHelp(true);
+</script>
+</body>
+</html>
