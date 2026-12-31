@@ -230,6 +230,31 @@ body.tut #stageOf{display:none}
 @keyframes tutblink{50%{opacity:.35}}
 .tut-hand{position:absolute;top:calc(var(--cs)*6 + var(--g)*.1);font-size:max(20px,calc(var(--cs)*.5));line-height:1;animation:hand 1s ease-in-out infinite;filter:drop-shadow(0 0 8px rgba(255,211,107,.7))}
 @keyframes hand{0%,100%{transform:translate(-50%,0)}50%{transform:translate(-50%,-22%)}}
+/* ---------- online ---------- */
+#netInfo{cursor:pointer;padding:1px 8px;border-radius:8px;border:1px solid var(--faint);white-space:nowrap}
+#netInfo.ok{color:var(--mint);border-color:rgba(92,242,199,.4)} #netInfo.lost,#netInfo.server{color:var(--gold);border-color:rgba(255,211,107,.4)} #netInfo.waiting,#netInfo.connecting{color:var(--p1)}
+.pcard.mine .pt{position:relative}
+.pcard.mine .pt::after{content:"나";position:absolute;top:-9px;right:-9px;font-size:10px;line-height:1;padding:3px 5px;border-radius:7px;background:var(--gold);color:var(--bg);font-weight:900;box-shadow:0 0 8px rgba(255,211,107,.6)}
+.waitctl{display:none} body.wait .waitctl{display:flex} body.wait .p1ctl,body.wait .p2ctl{display:none!important}
+body.wait .arw{opacity:0!important;pointer-events:none}
+.waitpill{padding:9px 16px;border-radius:12px;border:1px dashed var(--faint);font-size:13px;color:var(--dim);animation:tutblink 1.6s ease-in-out infinite}
+.cell.rsel{background:rgba(102,199,255,.14);box-shadow:inset 0 0 0 2px rgba(102,199,255,.7)}
+#ghost.remote{opacity:.72}
+.roomcode{font-size:46px;font-weight:900;letter-spacing:.32em;text-align:center;color:var(--gold);text-shadow:0 0 22px rgba(255,211,107,.55);margin:8px 0 6px;padding-left:.32em}
+.linkbox{display:flex;gap:6px;margin-top:8px}
+.linkbox input{flex:1;min-width:0;background:rgba(0,0,0,.28);border:1px solid var(--faint);border-radius:10px;color:var(--ink);padding:8px 10px;font:inherit;font-size:12px}
+.linkbox .btn{padding:8px 12px;white-space:nowrap}
+.codein{width:100%;margin-top:8px;font:inherit;font-size:36px;font-weight:900;letter-spacing:.45em;text-align:center;text-transform:uppercase;padding:10px 0 10px .45em;border-radius:14px;border:1.5px solid rgba(196,156,255,.5);background:rgba(0,0,0,.28);color:var(--gold);outline:none}
+.codein:focus{box-shadow:0 0 18px rgba(196,156,255,.35)}
+.seg{display:flex;gap:8px;margin-top:4px}
+.seg button{flex:1;border:1.5px solid var(--faint);background:rgba(255,255,255,.04);border-radius:12px;padding:10px 8px;cursor:pointer;font-weight:800;font-size:14px}
+.seg button small{display:block;font-weight:600;font-size:11px;color:var(--dim);margin-top:2px}
+.seg button.on[data-role="P1"]{border-color:var(--p1);color:var(--p1);background:rgba(102,199,255,.12)}
+.seg button.on[data-role="P2"]{border-color:var(--p2);color:var(--p2);background:rgba(196,156,255,.12)}
+.netline{margin-top:10px;font-size:13px;color:var(--p1);min-height:1.3em}
+.netwait{margin-top:12px;color:var(--gold);font-weight:700;animation:tutblink 1.6s ease-in-out infinite}
+.neterr{margin-top:8px;color:var(--danger);min-height:1.2em;font-size:13px}
+.mbody .note{font-size:12px;color:var(--dim);margin-top:8px}
 @media (max-width:520px){
   .brand small,.stage-chip .sname{display:none}
   .pcard{padding:6px 8px;gap:7px} .pcard .pt{width:30px;height:30px;font-size:13px}
@@ -263,6 +288,7 @@ body.tut #stageOf{display:none}
       <span id="spawnInfo">방해 타일 생성까지 <b id="spawnIn">2</b>R</span>
       <span class="shield" id="shieldInfo" hidden>🛡 생성 억제 <b id="shieldN">0</b></span>
       <span>점수 <b id="score">0</b></span>
+      <span id="netInfo" hidden title="온라인 상태"></span>
     </div>
   </header>
   <div id="msg"></div>
@@ -293,6 +319,7 @@ body.tut #stageOf{display:none}
     <div class="ctl p2ctl">
       <button class="btn p2" id="btnPassP2">접기 패스</button>
     </div>
+    <div class="ctl waitctl"><span class="waitpill" id="waitPill">⏳ 상대 차례…</span></div>
   </div>
   <div id="legend">
     <span><i class="lg c"></i>+<i class="lg c"></i> 같은 색 → 터짐 · 인접 핀 해제</span>
@@ -574,6 +601,7 @@ const S = {
   stage: 0, board: null, turn: 'P1', round: 1, score: 0, stageStartScore: 0,
   untilSpawn: SPAWN_EVERY, shields: 0, pending: [], sel: null, busy: false, over: false,
   hover: null, hoverKey: null, peek: false, bonus: false, tileEls: [], cs: 64, g: 32,
+  seq: 0, rngState: 1, started: false, comboWait: 0, rsel: null, overKind: null,
   stats: { pops: 0, maxCombo: 0, folds: 0 },
 };
 const boardEl = $('#board'), wrapEl = $('#boardWrap'), tilesEl = $('#tiles'), ghostEl = $('#ghost'), marksEl = $('#marks'), flapsEl = $('#flaps');
@@ -588,7 +616,14 @@ function cellCenter(r, c) {
   const rc = boardEl.getBoundingClientRect();
   return [rc.left + (c + .5) * S.cs, rc.top + (r + .5) * S.cs];
 }
-function setBusy(b) { S.busy = b; document.body.classList.toggle('busy', b); }
+function setBusy(b) { S.busy = b; document.body.classList.toggle('busy', b); if (!b) queueMicrotask(netSettled); }
+// Seeded RNG (mulberry32) for spawns, so two online phones draw identical tiles.
+function newSeed() { return (Math.random() * 4294967296) >>> 0; }
+function rand() {
+  let t = (S.rngState = (S.rngState + 0x6D2B79F5) | 0);
+  t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
 function setMsg(html, cls = '') { const m = $('#msg'); m.innerHTML = html; m.className = cls; }
 function floatText(x, y, text, color = '#fff', size = 18) {
   const f = div('float'); f.textContent = text; f.style.left = x + 'px'; f.style.top = y + 'px'; f.style.color = color; f.style.fontSize = size + 'px';
@@ -597,6 +632,12 @@ function floatText(x, y, text, color = '#fff', size = 18) {
 function banner(title, sub, color) {
   const b = $('#banner'); b.querySelector('h3').textContent = title; b.querySelector('p').textContent = sub || '';
   b.style.setProperty('--bc', color || '#fff'); b.classList.remove('show'); void b.offsetWidth; b.classList.add('show');
+}
+// Web Animations stall while a tab is hidden (e.g. the waiting phone's screen is off), so never wait on
+// `finished` alone: the game state must keep moving even if nobody is watching.
+function anim(el, frames, opts) {
+  const a = el.animate(frames, opts);
+  return Promise.race([a.finished.catch(() => { }), wait((opts.duration || 0) + 120)]);
 }
 function flash(el, cls) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
 
@@ -640,6 +681,7 @@ function render() {
     const r = +el.dataset.r, c = +el.dataset.c;
     el.classList.toggle('sel', !!S.sel && S.sel[0] === r && S.sel[1] === c);
     el.classList.toggle('cand', !!S.sel && canSwap(S.board, S.sel, [r, c]));
+    el.classList.toggle('rsel', !!S.rsel && S.rsel[0] === r && S.rsel[1] === c);
   });
   document.querySelectorAll('.arw').forEach(b => { b.disabled = !canShift(S.board, b.dataset.axis, +b.dataset.idx); });
   renderMarks(); updateHUD();
@@ -664,6 +706,8 @@ function updateHUD() {
   $('#p1Card').classList.toggle('active', S.turn === 'P1');
   $('#p2Card').classList.toggle('active', S.turn === 'P2');
   $('#btnPeek').classList.toggle('on', S.peek);
+  $('#p1Card').classList.toggle('mine', Net.on && Net.role === 'P1');
+  $('#p2Card').classList.toggle('mine', Net.on && Net.role === 'P2');
 }
 
 /* ---------- ghost preview ---------- */
@@ -672,7 +716,7 @@ function regionOf(plan) {
   if (axis === 'V') return side === 'A' ? { r0: 0, r1: N, c0: 0, c1: k } : { r0: 0, r1: N, c0: k, c1: N };
   return side === 'A' ? { r0: 0, r1: k, c0: 0, c1: N } : { r0: k, r1: N, c0: 0, c1: N };
 }
-function clearGhost() { ghostEl.innerHTML = ''; document.querySelectorAll('.cell.lineHL').forEach(e => e.classList.remove('lineHL')); }
+function clearGhost() { ghostEl.innerHTML = ''; ghostEl.classList.remove('remote'); document.querySelectorAll('.cell.lineHL').forEach(e => e.classList.remove('lineHL')); }
 function renderGhost(plan) {
   clearGhost();
   const { axis, k, side } = plan, R = regionOf(plan);
@@ -702,9 +746,9 @@ function renderGhost(plan) {
   }
   for (const [r, c] of plan.releases) ghostEl.appendChild(pos(div('g-rel'), r, c));
 }
-function describePlan(plan) {
+function describePlan(plan, prefix) {
   const cnt = t => plan.pairs.filter(p => p.type === t).length;
-  const who = S.turn === 'P1' ? '<b>[미리보기]</b> ' : '';
+  const who = prefix ?? (S.turn === 'P1' || !myTurn() ? '<b>[미리보기]</b> ' : '');
   if (plan.blocked) {
     const parts = [];
     if (cnt('clash')) parts.push(`다른 색 충돌 ${cnt('clash')}곳`);
@@ -736,6 +780,8 @@ function renderShiftGhost(axis, idx, dir) {
    Turn flow
    ===================================================================== */
 function defaultMsg() {
+  if (Net.on && !(Net.conn && Net.conn.open)) return setMsg('📡 상대와 연결이 끊겼어요. 다시 연결되면 그대로 이어집니다.', 'bad');
+  if (Net.on && !myTurn()) return setMsg(`⏳ 상대 <b>${roleName(S.turn)}</b>의 차례예요. 상대가 살펴보는 수가 보드에 흐리게 보입니다.`, 'ok');
   if (S.tutorial && S.turn === 'P1') return setMsg('🎓 아래 안내 카드를 따라 해 보세요.', 'warn');
   if (S.turn === 'P1') {
     if (S.peek) return setMsg('👁 미리보기 모드 — 격자선 위에 올려 접기 결과를 확인하세요. (실행은 P2만)', 'ok');
@@ -749,28 +795,31 @@ function anyFoldReachable(b) {
   return shifterMoves(b).some(m => legalFolds(applyShifter(b, m)).length > 0);
 }
 function setTurn(t, silent) {
-  S.turn = t; S.sel = null; S.hover = null; S.hoverKey = null; S.peek = false;
+  S.turn = t; S.sel = null; S.rsel = null; S.hover = null; S.hoverKey = null; S.peek = false;
   document.body.classList.toggle('turn-P1', t === 'P1'); document.body.classList.toggle('turn-P2', t === 'P2');
   clearGhost(); render(); setBusy(false);
+  netAfterTurn();
+  const mine = Net.on && t === Net.role;
+  if (mine && !silent) try { navigator.vibrate?.(60); } catch { }
   $('#btnPassP2').classList.remove('pulse');
   if (t === 'P1') {
     if (countEmpty(S.board) === 0 && !anyFoldReachable(S.board)) return gameOver('보드가 가득 찼고, 어떤 설계로도 더 이상 접을 수 없습니다.');
-    if (!silent) { banner('P1 · 시프터', '판 설계', 'var(--p1)'); Sound.turn('P1'); }
+    if (!silent) { banner(Net.on ? (mine ? '내 차례 · 시프터' : '상대 차례 · 시프터') : 'P1 · 시프터', '판 설계', 'var(--p1)'); Sound.turn('P1'); }
   } else {
     const legal = legalFolds(S.board);
     if (!legal.length) {
       if (countEmpty(S.board) === 0) return gameOver('보드가 가득 찼고 합법적인 접기가 하나도 없습니다.');
       $('#btnPassP2').classList.add('pulse');
     }
-    if (!silent) { banner(S.bonus ? 'BONUS · 폴더' : 'P2 · 폴더', '공간 집행', 'var(--p2)'); Sound.turn('P2'); }
+    if (!silent) { banner(Net.on ? (mine ? '내 차례 · 폴더' : '상대 차례 · 폴더') : S.bonus ? 'BONUS · 폴더' : 'P2 · 폴더', S.bonus ? '보너스 턴' : '공간 집행', 'var(--p2)'); Sound.turn('P2'); }
   }
   defaultMsg();
   if (S.tutorial && t === 'P2' && S.tstep === 1) tutStep(2);
 }
-function startStage(i, keepScore = true) {
+function startStage(i, keepScore = true, seed = newSeed()) {
   endTutorial();
-  S.stage = i; S.board = parseBoard(STAGES[i].rows);
-  S.round = 1; S.untilSpawn = SPAWN_EVERY; S.shields = 0; S.pending = []; S.bonus = false; S.over = false;
+  S.stage = i; S.board = parseBoard(STAGES[i].rows); S.rngState = seed; S.started = true;
+  S.round = 1; S.untilSpawn = SPAWN_EVERY; S.shields = 0; S.pending = []; S.bonus = false; S.over = false; S.comboWait = 0; S.overKind = null;
   if (!keepScore) S.score = 0;
   S.stageStartScore = S.score; S.stats = { pops: 0, maxCombo: 0, folds: 0 };
   setTurn('P1', true);
@@ -778,14 +827,22 @@ function startStage(i, keepScore = true) {
   setMsg('💡 ' + STAGES[i].hint, 'warn');
   setTimeout(() => { if (S.turn === 'P1' && S.round === 1 && !S.busy && !S.sel) defaultMsg(); }, 6000);
 }
-function restartStage() { S.score = S.stageStartScore; if (S.tutorial) startTutorial(); else startStage(S.stage); }
+function restartStage() { S.score = S.stageStartScore; if (S.tutorial) startTutorial(); else goStage(S.stage); }
+// Stage changes go through here: online, only the host decides and tells the guest which seed to use.
+function goStage(i, keepScore = true) {
+  if (Net.on && !Net.host) return;
+  if (!keepScore) S.score = 0;
+  const seed = newSeed();
+  if (Net.on) Net.send({ t: 'stage', i, seed, score: S.score });
+  startStage(i, true, seed);
+}
 function pickPending() {
   const empties = [];
   for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (S.board[r][c] === EMPTY) empties.push([r, c]);
   S.pending = [];
   for (let i = 0; i < SPAWN_COUNT && empties.length; i++) {
-    const [r, c] = empties.splice(Math.floor(Math.random() * empties.length), 1)[0];
-    S.pending.push({ r, c, v: 1 + Math.floor(Math.random() * 3) });
+    const [r, c] = empties.splice(Math.floor(rand() * empties.length), 1)[0];
+    S.pending.push({ r, c, v: 1 + Math.floor(rand() * 3) });
   }
 }
 async function doSpawn() {
@@ -802,7 +859,7 @@ async function doSpawn() {
       const empties = [];
       for (let rr = 0; rr < N; rr++) for (let cc = 0; cc < N; cc++) if (S.board[rr][cc] === EMPTY) empties.push([rr, cc]);
       if (!empties.length) break;
-      [r, c] = empties[Math.floor(Math.random() * empties.length)];
+      [r, c] = empties[Math.floor(rand() * empties.length)];
     }
     S.board[r][c] = p.v; placed.push([r, c, p.v]);
   }
@@ -832,8 +889,8 @@ async function p1Swap(a, c) {
   const cs = S.cs, dx = (c[1] - a[1]) * cs, dy = (c[0] - a[0]) * cs, anims = [];
   const ea = S.tileEls[a[0]][a[1]], ec = S.tileEls[c[0]][c[1]];
   const opt = { duration: 190, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' };
-  if (ea) anims.push(ea.animate([{ transform: 'none' }, { transform: `translate(${dx}px,${dy}px)` }], opt).finished);
-  if (ec) anims.push(ec.animate([{ transform: 'none' }, { transform: `translate(${-dx}px,${-dy}px)` }], opt).finished);
+  if (ea) anims.push(anim(ea, [{ transform: 'none' }, { transform: `translate(${dx}px,${dy}px)` }], opt));
+  if (ec) anims.push(anim(ec, [{ transform: 'none' }, { transform: `translate(${-dx}px,${-dy}px)` }], opt));
   await Promise.all(anims);
   S.board = doSwap(S.board, a, c); S.sel = null; render();
   await wait(80);
@@ -845,14 +902,14 @@ async function p1Shift(axis, idx, dir) {
   lineCells(axis, idx).forEach(([r, c], i) => {
     const el = S.tileEls[r][c]; if (!el) return;
     const wraps = (dir > 0 && i === N - 1) || (dir < 0 && i === 0);
-    anims.push(el.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${dx}px,${dy}px)`, opacity: wraps ? 0 : 1 }],
-      { duration: 230, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' }).finished);
+    anims.push(anim(el, [{ transform: 'none', opacity: 1 }, { transform: `translate(${dx}px,${dy}px)`, opacity: wraps ? 0 : 1 }],
+      { duration: 230, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' }));
   });
   await Promise.all(anims);
   S.board = doShift(S.board, axis, idx, dir); render();
   const [er, ec] = lineCells(axis, idx)[dir > 0 ? 0 : N - 1];
   const el = S.tileEls[er][ec];
-  if (el) await el.animate([{ transform: `translate(${-dx}px,${-dy}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 200, easing: 'ease-out' }).finished;
+  if (el) await anim(el, [{ transform: `translate(${-dx}px,${-dy}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 200, easing: 'ease-out' });
   await wait(60);
   setTurn('P2');
 }
@@ -897,12 +954,12 @@ async function blockedFold(plan) {
   const F = makeFlap(plan, false); hideSources(plan, true);
   flash(wrapEl, 'shake'); flash($('#redFlash'), 'on');
   const lift = pinned ? 9 : 30;
-  await F.flap.animate([
+  await anim(F.flap, [
     { transform: `translateZ(1px) ${rotFor(plan, 0)}` },
     { transform: `translateZ(1px) ${rotFor(plan, lift)}`, offset: .35 },
     { transform: `translateZ(1px) ${rotFor(plan, -2)}`, offset: .75 },
     { transform: `translateZ(1px) ${rotFor(plan, 0)}` },
-  ], { duration: 480, easing: 'ease-out' }).finished;
+  ], { duration: 480, easing: 'ease-out' });
   F.flap.remove(); hideSources(plan, false);
   const rc = boardEl.getBoundingClientRect();
   floatText(rc.left + rc.width / 2, rc.top + rc.height / 2, pinned ? 'PINNED!' : 'BLOCKED!', '#ff4d6d', 26);
@@ -916,7 +973,7 @@ async function executeFold(plan) {
   const dur = 600, ease = 'cubic-bezier(.6,.02,.3,1)';
   F.fs.animate([{ opacity: 0 }, { opacity: .7, offset: .5 }, { opacity: .7 }], { duration: dur, easing: ease, fill: 'forwards' });
   F.bs.animate([{ opacity: .7 }, { opacity: .7, offset: .5 }, { opacity: .05 }], { duration: dur, easing: ease, fill: 'forwards' });
-  await F.flap.animate([T(0), T(180)], { duration: dur, easing: ease, fill: 'forwards' }).finished;
+  await anim(F.flap, [T(0), T(180)], { duration: dur, easing: ease, fill: 'forwards' });
   Sound.thump(); flash(boardEl, 'thump');
 
   // pops: the folded tile and the tile beneath burst together; each pop climbs the scale
@@ -953,8 +1010,8 @@ async function executeFold(plan) {
   F.back.querySelectorAll('.tile').forEach(e => e.remove());
   F.bs.animate([{ opacity: .05 }, { opacity: .6, offset: .5 }, { opacity: .6 }], { duration: 440, fill: 'forwards' });
   F.fs.animate([{ opacity: .6 }, { opacity: .6, offset: .5 }, { opacity: 0 }], { duration: 440, fill: 'forwards' });
-  await F.flap.animate([T(180), T(0)], { duration: 440, easing: 'cubic-bezier(.35,.6,.3,1)', fill: 'forwards' }).finished;
-  await F.flap.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, fill: 'forwards' }).finished;
+  await anim(F.flap, [T(180), T(0)], { duration: 440, easing: 'cubic-bezier(.35,.6,.3,1)', fill: 'forwards' });
+  await anim(F.flap, [{ opacity: 1 }, { opacity: 0 }], { duration: 140, fill: 'forwards' });
   F.flap.remove();
   S.stats.pops += n; S.stats.maxCombo = Math.max(S.stats.maxCombo, n); S.stats.folds++;
   updateHUD();
@@ -968,60 +1025,75 @@ async function tryFold(plan) {
   await executeFold(plan);
   if (countPins(S.board) === 0) return stageClear();
   const n = plan.pops.length;
-  if (n >= 3) {
-    const pick = await modal({
-      title: `<small>SYNERGY COMBO ×${n}</small>시너지 콤보!`,
-      html: `한 번의 접기로 <b class="kg">${n}쌍</b>을 터뜨렸습니다. 팀 보상을 고르세요.
-        <div class="choices">
-          <div class="choice" data-val="bonus"><span class="ic">⟳</span><b>보너스 턴</b><span>폴더(P2)가 라운드가 끝나기 전에 한 번 더 접습니다.</span></div>
-          <div class="choice" data-val="shield"><span class="ic">🛡</span><b>생성 억제</b><span>다음 방해 타일 생성 1회를 막습니다.</span></div>
-        </div>`,
-      buttons: [],
-    });
-    if (pick === 'bonus') {
-      S.bonus = true; setTurn('P2');
-      if (!legalFolds(S.board).length) { setMsg('보너스 턴이지만 접을 수 있는 선이 없습니다.', 'warn'); await wait(900); return endRound(); }
-      return;
-    }
-    S.shields++; Sound.shield(); updateHUD(); renderMarks();
+  if (n >= 3) return applyComboPick(await chooseCombo(n));
+  endRound();
+}
+// The folder (P2) picks the combo reward; online, the other phone waits for that pick.
+async function chooseCombo(n) {
+  S.comboWait = n;
+  const card = (v, ic, b, t) => `<div class="choice" ${v ? `data-val="${v}"` : ''}><span class="ic">${ic}</span><b>${b}</b><span>${t}</span></div>`;
+  const choices = v => `<div class="choices">${card(v && 'bonus', '⟳', '보너스 턴', '폴더(P2)가 라운드가 끝나기 전에 한 번 더 접습니다.')}${card(v && 'shield', '🛡', '생성 억제', '다음 방해 타일 생성 1회를 막습니다.')}</div>`;
+  const title = `<small>SYNERGY COMBO ×${n}</small>시너지 콤보!`;
+  let pick;
+  if (Net.on && Net.role !== 'P2') {
+    if (Net.pendingSnap) hostSend(Net.pendingSnap);
+    modal({ title, html: `한 번의 접기로 <b class="kg">${n}쌍</b>을 터뜨렸습니다!${choices(false)}<p class="netwait">⏳ 폴더(P2)가 보상을 고르고 있어요…</p>`, buttons: [] });
+    pick = (await netAwait('combo')).pick; closeModal();
+  } else {
+    if (Net.pendingSnap) hostSend(Net.pendingSnap);
+    pick = await modal({ title, html: `한 번의 접기로 <b class="kg">${n}쌍</b>을 터뜨렸습니다. 팀 보상을 고르세요.${choices(true)}`, buttons: [] });
+    if (Net.on) Net.send({ t: 'combo', pick });
   }
+  S.comboWait = 0;
+  return pick;
+}
+async function applyComboPick(pick) {
+  if (pick === 'bonus') {
+    S.bonus = true; setTurn('P2');
+    if (!legalFolds(S.board).length) { setBusy(true); setMsg('보너스 턴이지만 접을 수 있는 선이 없습니다.', 'warn'); await wait(900); return endRound(); }
+    return;
+  }
+  S.shields++; Sound.shield(); updateHUD(); renderMarks();
   endRound();
 }
 
 /* ---------- end states ---------- */
 async function stageClear() {
   if (S.tutorial) return tutorialDone();
-  S.over = true; setBusy(true);
+  S.over = true; S.overKind = 'clear'; setBusy(true);
   const bonus = 1000 + Math.max(0, 12 - S.round) * 150;
   S.score += bonus; updateHUD();
   Sound.clear(); FX.confetti(); banner('UNLOCKED', '모든 고정 핀 해제', 'var(--gold)');
   await wait(1100);
+  netSave();
   const last = S.stage === STAGES.length - 1;
-  const v = await modal({
-    title: last ? '<small>ALL STAGES CLEAR</small>완벽한 접기!' : `<small>STAGE ${S.stage + 1} CLEAR</small>${STAGES[S.stage].name} 해제`,
-    html: (last ? '다섯 개의 판을 모두 풀었습니다. 시프터와 폴더의 호흡이 완벽했어요.' : '모든 고정 핀이 풀렸습니다!') +
+  const title = last ? '<small>ALL STAGES CLEAR</small>완벽한 접기!' : `<small>STAGE ${S.stage + 1} CLEAR</small>${STAGES[S.stage].name} 해제`;
+  const html = (last ? '다섯 개의 판을 모두 풀었습니다. 시프터와 폴더의 호흡이 완벽했어요.' : '모든 고정 핀이 풀렸습니다!') +
       `<div class="statgrid"><div><b>${S.round}</b>라운드</div><div><b>${S.stats.pops}</b>터뜨린 쌍</div><div><b>×${S.stats.maxCombo}</b>최대 콤보</div></div>
-       <div class="statgrid"><div><b>+${bonus.toLocaleString()}</b>클리어 보너스</div><div style="grid-column:span 2"><b>${S.score.toLocaleString()}</b>총점</div></div>`,
+       <div class="statgrid"><div><b>+${bonus.toLocaleString()}</b>클리어 보너스</div><div style="grid-column:span 2"><b>${S.score.toLocaleString()}</b>총점</div></div>`;
+  if (Net.on && !Net.host) return waitHostDecision(title, html);
+  const v = await modal({ title, html,
     buttons: last ? [{ label: '처음부터 다시', value: 'restart', cls: 'primary big' }] : [{ label: '↺ 다시 하기', value: 'retry' }, { label: '다음 스테이지 ▶', value: 'next', cls: 'primary big' }],
   });
-  if (v === 'next') startStage(S.stage + 1);
+  if (v === 'next') goStage(S.stage + 1);
   else if (v === 'retry') restartStage();
-  else startStage(0, false);
+  else goStage(0, false);
 }
 async function gameOver(reason) {
-  S.over = true; setBusy(true); Sound.over();
+  S.over = true; S.overKind = 'lost'; setBusy(true); Sound.over();
   flash(wrapEl, 'shake'); flash($('#redFlash'), 'on');
+  netSave();
   await wait(600);
-  const v = await modal({
-    title: '<small>GAME OVER</small>판이 잠겼습니다',
-    html: `${reason}<div class="statgrid"><div><b>${countPins(S.board)}</b>남은 핀</div><div><b>${S.round}</b>라운드</div><div><b>${S.score.toLocaleString()}</b>점수</div></div>`,
-    buttons: [{ label: '↺ 스테이지 다시', value: 'retry', cls: 'primary big' }],
-  });
+  const title = '<small>GAME OVER</small>판이 잠겼습니다';
+  const html = `${reason}<div class="statgrid"><div><b>${countPins(S.board)}</b>남은 핀</div><div><b>${S.round}</b>라운드</div><div><b>${S.score.toLocaleString()}</b>점수</div></div>`;
+  if (Net.on && !Net.host) return waitHostDecision(title, html);
+  await modal({ title, html, buttons: [{ label: '↺ 스테이지 다시', value: 'retry', cls: 'primary big' }] });
   restartStage();
 }
 
 /* ---------- modal ---------- */
 let modalResolve = null;
+function closeModal() { $('#modal').classList.remove('show'); modalResolve = null; }
 function modal({ title, html, buttons, onOpen }) {
   return new Promise(res => {
     const m = $('#modal');
@@ -1046,26 +1118,32 @@ const HELP_HTML = () => `
     <li><b>타일 + 빈칸</b> → 타일이 그대로 옮겨집니다.</li>
     <li><b class="kr">다른 색끼리</b> 겹치거나, 핀이 <b>접히는 면에 박혀</b> 있거나, 타일이 <b>핀 위에 떨어지면</b> → 충돌. 접을 수 없습니다.</li>
   </ul>
-  <h4>🤝 2인 협동 (한 화면에서 번갈아)</h4>
+  <h4>🤝 2인 협동 — 한 화면에서 번갈아, 또는 📱 두 폰으로 온라인</h4>
   <ul>
     <li><b class="k1">P1 시프터</b>: 인접한 두 칸 교환 <i>또는</i> 핀 없는 한 줄을 1칸 밀기(끝은 반대편으로 순환). 👁 버튼으로 접기 결과를 미리 볼 수 있어요.</li>
     <li><b class="k2">P2 폴더</b>: 격자선을 골라 보드를 접습니다. 올려 두면 반투명 거울 미리보기가 보입니다.</li>
     <li>한 번에 <b class="kg">3쌍 이상</b> 터뜨리면 시너지 콤보 → 보너스 턴 또는 방해 타일 생성 억제.</li>
     <li>2라운드마다 빈칸에 방해 타일 2개가 생깁니다(점선 원으로 예고). 보드가 꽉 차고 접을 곳이 없으면 게임 오버.</li>
+    <li><b>📱 두 폰으로</b>: 한 명이 방을 만들고 다른 한 명이 4자리 코드로 들어오면, 각자 자기 역할만 조작합니다.</li>
   </ul>
   <h4>스테이지 선택</h4>
-  <div class="stages">${STAGES.map((s, i) => `<button data-val="${i}" class="${i === S.stage ? 'cur' : ''}" title="${s.name}">${i + 1}</button>`).join('')}</div>`;
+  ${Net.on && !Net.host ? '<p class="note">온라인에서는 방장이 스테이지를 고릅니다.</p>'
+    : `<div class="stages">${STAGES.map((s, i) => `<button data-val="${i}" class="${i === S.stage ? 'cur' : ''}" title="${s.name}">${i + 1}</button>`).join('')}</div>`}`;
 function tutorialSeen() { try { return localStorage.getItem('foldlock.tutorial') === 'done'; } catch { return false; } }
-async function showHelp(first) {
-  const busyBefore = S.busy; setBusy(true);
-  const buttons = !first ? [{ label: '🎓 튜토리얼', value: 'tut' }, { label: '계속하기', value: 'go', cls: 'primary big' }]
-    : tutorialSeen() ? [{ label: '🎓 튜토리얼', value: 'tut' }, { label: '▶ 게임 시작', value: 'go', cls: 'primary big' }]
-    : [{ label: '바로 시작', value: 'go' }, { label: '🎓 튜토리얼 시작 (추천)', value: 'tut', cls: 'primary big' }];
+async function showHelp(restoreBusy = S.busy) {
+  const first = !S.started;
+  setBusy(true);
+  const online = { label: '📱 두 폰으로', value: 'online' };
+  const buttons = Net.on ? [{ label: '📡 온라인 나가기', value: 'leave' }, { label: '계속하기', value: 'go', cls: 'primary big' }]
+    : first && !tutorialSeen() ? [online, { label: '바로 시작', value: 'go' }, { label: '🎓 튜토리얼 (추천)', value: 'tut', cls: 'primary big' }]
+    : [online, { label: '🎓 튜토리얼', value: 'tut' }, { label: first ? '▶ 게임 시작' : '계속하기', value: 'go', cls: 'primary big' }];
   const v = await modal({ title: '<small>FOLD-LOCK · 2P CO-OP PUZZLE</small>폴드-락', html: HELP_HTML(), buttons });
-  setBusy(busyBefore);
+  if (v === 'online') return openOnlineLobby(restoreBusy);
+  setBusy(restoreBusy);
+  if (v === 'leave') return leaveOnline(true);
   if (v === 'tut') return startTutorial();
-  if (v !== 'go') return startStage(+v, false);
-  if (first) startStage(S.stage, false);
+  if (v !== 'go') return goStage(+v, false);
+  if (first) goStage(S.stage, false);
 }
 
 /* ---------- tutorial: one guided round on a tiny board ---------- */
@@ -1084,7 +1162,8 @@ const TSTEPS = [
     text: '왼쪽 두 열이 <b>거울처럼 뒤집혀</b> 포개질 자리가 반투명하게 보이죠? <b>✦</b>는 터짐, <b>금색 링</b>은 풀릴 핀이에요. <b>클릭</b>해서 접으세요! (터치: 한 번 더 탭)' },
 ];
 function startTutorial() {
-  S.tutorial = true; S.tstep = -1;
+  if (Net.on) return;
+  S.tutorial = true; S.tstep = -1; S.started = true; S.rngState = newSeed();
   S.board = parseBoard(TUT_ROWS);
   S.round = 1; S.untilSpawn = SPAWN_EVERY; S.shields = 0; S.pending = []; S.bonus = false; S.over = false;
   S.stageStartScore = S.score; S.stats = { pops: 0, maxCombo: 0, folds: 0 };
@@ -1143,6 +1222,422 @@ async function tutorialDone() {
 $('#coachNext').onclick = () => { Sound.init(); Sound.click(); if (S.tutorial && S.tstep === 0) tutStep(1); };
 $('#coachSkip').onclick = () => { if (S.busy) return; Sound.init(); Sound.click(); startStage(0, false); };
 
+
+/* =====================================================================
+   Online: two phones over WebRTC (PeerJS). The host is authoritative.
+   Each phone only drives its own role. A player's action is applied locally
+   and mirrored to the partner, who replays it with the same animation.
+   Spawns use a seed the host shares, and every action carries a state key,
+   so if the phones ever disagree the guest adopts the host's snapshot.
+   ===================================================================== */
+const PEER_SRC = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js';
+const PEER_SRI = 'sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu';
+const PROTO = 1, ID_PREFIX = 'foldlock-v1-', CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const Net = {
+  on: false, host: false, role: null, code: null, peer: null, conn: null, pendingConn: null,
+  queue: [], stash: {}, waiters: {}, inLobby: false, joinedOnce: false, started: false,
+  pendingSnap: null, status: 'off', lastSeen: 0, rejoinT: null, hostTries: 0, startStageIdx: 0, loading: null,
+  send(m) { try { if (this.conn && this.conn.open) this.conn.send(m); } catch (e) { console.warn('send failed', e); } },
+};
+const roleName = t => t === 'P1' ? 'P1 시프터' : 'P2 폴더';
+const otherRole = t => t === 'P1' ? 'P2' : 'P1';
+const myTurn = () => !Net.on || S.turn === Net.role;
+const linkOpen = () => !!(Net.conn && Net.conn.open);
+function makeCode() { let c = ''; for (let i = 0; i < 4; i++) c += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]; return c; }
+function stateKey() { return [S.seq, S.stage, S.turn, S.round, S.untilSpawn, S.shields, +S.bonus, S.rngState, boardKey(S.board)].join('|'); }
+function snapshot() {
+  return { stage: S.stage, board: S.board, turn: S.turn, round: S.round, score: S.score, stageStartScore: S.stageStartScore,
+    untilSpawn: S.untilSpawn, shields: S.shields, pending: S.pending, bonus: S.bonus, over: S.over, overKind: S.overKind,
+    rng: S.rngState, seq: S.seq, stats: S.stats, comboWait: S.comboWait || 0 };
+}
+function syncView() {
+  document.body.classList.toggle('turn-P1', S.turn === 'P1'); document.body.classList.toggle('turn-P2', S.turn === 'P2');
+  clearGhost(); render(); netClasses();
+}
+function netClasses() {
+  document.body.classList.toggle('online', Net.on);
+  document.body.classList.toggle('wait', Net.on && S.turn !== Net.role);
+  $('#waitPill').textContent = `⏳ 상대(${roleName(S.turn)})가 ${S.turn === 'P1' ? '판을 설계' : '접을 곳을 고민'}하는 중…`;
+  updateHUD();
+}
+function applySnapshot(s) {
+  closeModal(); endTutorial(); Net.waiters = {};
+  Object.assign(S, { stage: s.stage, board: cloneB(s.board), turn: s.turn, round: s.round, score: s.score, stageStartScore: s.stageStartScore,
+    untilSpawn: s.untilSpawn, shields: s.shields, pending: s.pending.map(p => ({ ...p })), bonus: s.bonus, rngState: s.rng, seq: s.seq,
+    stats: { ...s.stats }, over: false, overKind: s.overKind || null, comboWait: 0, started: true, sel: null });
+  if (s.over && !Net.host) { syncView(); S.over = true; setBusy(true); waitHostDecision(); return; }
+  setTurn(S.turn, true);
+  if (s.comboWait) { setBusy(true); chooseCombo(s.comboWait).then(applyComboPick); }
+}
+function applyStageMsg(m) { S.score = m.score; startStage(m.i, true, m.seed); }
+async function waitHostDecision(title, html) {
+  modal({ title: title || '<small>ONLINE</small>잠시만요', html: (html || '') + '<p class="netwait">⏳ 방장이 다음 진행을 고르고 있어요…</p>', buttons: [] });
+  const m = await netAwait('stage');
+  closeModal(); applyStageMsg(m);
+}
+
+/* ---- actions ---- */
+function act(a) {
+  if (Net.on) {
+    if (!linkOpen()) { defaultMsg(); flash(wrapEl, 'shake'); return; }
+    Net.send({ t: 'act', a, pre: stateKey() });
+  }
+  return runAction(a);
+}
+function runAction(a) {
+  S.seq++;
+  switch (a.type) {
+    case 'swap': return p1Swap(a.a, a.c);
+    case 'shift': return p1Shift(a.axis, a.idx, a.dir);
+    case 'fold': return tryFold(planFold(S.board, a.axis, a.k, a.side));
+    case 'pass1': Sound.click(); return setTurn('P2');
+    case 'pass2': Sound.click(); return endRound();
+  }
+}
+function notMine() { setMsg(`⏳ 지금은 상대(<b>${roleName(S.turn)}</b>) 차례예요. 미리보기는 볼 수 있어요.`, 'warn'); }
+function sendHover(m) { if (Net.on && myTurn() && linkOpen()) Net.send({ t: 'hover', ...m }); }
+function showRemoteHover(m) {
+  if (!Net.on || myTurn() || S.busy || S.over || S.hoverKey) return;
+  S.rsel = m.c || null; render();
+  if (m.f) {
+    const plan = planFold(S.board, m.f[0], +m.f.slice(1, -1), m.f.slice(-1));
+    renderGhost(plan); ghostEl.classList.add('remote'); describePlan(plan, '👀 <b>상대 미리보기</b> — ');
+  } else if (m.s) {
+    renderShiftGhost(m.s[0], m.s[1], m.s[2]); ghostEl.classList.add('remote'); setMsg('👀 <b>상대 미리보기</b> — ' + $('#msg').innerHTML, 'ok');
+  } else { clearGhost(); defaultMsg(); }
+}
+
+/* ---- message routing ---- */
+function deliver(m) { const w = Net.waiters[m.t]; if (w) { delete Net.waiters[m.t]; w(m); } else Net.stash[m.t] = m; }
+function netAwait(kind) {
+  if (Net.stash[kind]) { const m = Net.stash[kind]; delete Net.stash[kind]; return Promise.resolve(m); }
+  const qi = Net.queue.findIndex(m => m.t === kind);
+  if (qi >= 0) return Promise.resolve(Net.queue.splice(qi, 1)[0]);
+  return new Promise(res => { Net.waiters[kind] = res; });
+}
+function onNetMessage(conn, m) {
+  if (conn !== Net.conn || !m || typeof m !== 'object') return;
+  Net.lastSeen = Date.now();
+  switch (m.t) {
+    case 'ping': Net.send({ t: 'pong' }); return;
+    case 'pong': return;
+    case 'hello': if (Net.host) onHello(m); return;
+    case 'welcome': if (!Net.host) onWelcome(m, false); return;
+    case 'bye': return onBye(m);
+    case 'hover': return showRemoteHover(m);
+    case 'needsync': if (Net.host) hostSend('snap'); return;
+    case 'combo': return deliver(m);
+    case 'stage': if (Net.waiters.stage) return deliver(m); break;
+  }
+  Net.queue.push(m); pump();
+}
+function pump() {
+  while (Net.queue.length) {
+    const m = Net.queue[0];
+    const settled = !S.busy && !modalResolve;
+    const sync = m.t === 'snap' || m.t === 'welcome' || m.t === 'stage';
+    if (!(settled || (sync && (S.over || Object.keys(Net.waiters).length)))) break;
+    Net.queue.shift();
+    switch (m.t) {
+      case 'act':
+        if (m.pre !== stateKey()) { console.warn('desync; resyncing'); if (Net.host) hostSend('snap'); else Net.send({ t: 'needsync' }); break; }
+        runAction(m.a); break;
+      case 'tick': if (!Net.host && m.seq === S.seq && m.key !== stateKey()) Net.send({ t: 'needsync' }); break;
+      case 'snap': if (!Net.host) applySnapshot(m.snap); break;
+      case 'welcome': onWelcome(m, true); break;
+      case 'stage': if (!Net.host) applyStageMsg(m); break;
+      case 'req': if (Net.host && m.what === 'restart') restartStage(); break;
+    }
+  }
+}
+function netSettled() { if (Net.pendingSnap) hostSend(Net.pendingSnap); pump(); }
+function hostSend(kind) {
+  if (!Net.host || !linkOpen()) return;
+  if (S.busy && !S.over && !S.comboWait) { Net.pendingSnap = Net.pendingSnap === 'welcome' ? 'welcome' : kind; return; }
+  Net.pendingSnap = null;
+  Net.send(kind === 'welcome' ? { t: 'welcome', v: PROTO, role: otherRole(Net.role), snap: snapshot() } : { t: 'snap', snap: snapshot() });
+}
+function netAfterTurn() {
+  netClasses();
+  if (!Net.on || !Net.host) return;
+  if (linkOpen()) Net.send({ t: 'tick', seq: S.seq, key: stateKey() });
+  netSave();
+}
+function netSave() {
+  if (!Net.on || !Net.host || !Net.code) return;
+  try { localStorage.setItem('foldlock.room.' + Net.code, JSON.stringify({ role: Net.role, at: Date.now(), snap: snapshot() })); } catch { }
+}
+function setHash(kind, code) { history.replaceState(null, '', location.pathname + location.search + (kind ? `#${kind}=${code}` : '')); }
+function shareLink() { return location.href.split('#')[0] + '#join=' + Net.code; }
+
+/* ---- connection status ---- */
+function setNetStatus(st) {
+  Net.status = st;
+  const el = $('#netInfo');
+  const txt = {
+    connecting: '📡 서버 연결 중…',
+    waiting: `📡 방 ${Net.code} · 상대 기다리는 중`,
+    ok: `🟢 방 ${Net.code} · 연결됨`,
+    lost: Net.host ? `🟡 방 ${Net.code} · 상대 재접속 대기` : '🟡 재연결 중…',
+    server: '🟡 중계 서버 연결 문제 · 재시도 중',
+  }[st];
+  el.hidden = st === 'off'; el.className = st; el.textContent = txt || '';
+  const ls = $('#lobbyStatus'); if (ls) ls.textContent = txt || '';
+  if (Net.on && !S.busy) defaultMsg();
+}
+function updateLobby() {
+  const rc = $('#roomCode'); if (rc) rc.textContent = Net.code || '····';
+  const li = $('#roomLink'); if (li) li.value = Net.code ? shareLink() : '';
+}
+
+/* ---- PeerJS plumbing ---- */
+function loadPeerJS() {
+  if (window.Peer) return Promise.resolve();
+  return Net.loading ||= new Promise((res, rej) => {
+    const sc = document.createElement('script');
+    sc.src = PEER_SRC; sc.integrity = PEER_SRI; sc.crossOrigin = 'anonymous';
+    sc.onload = () => res(); sc.onerror = () => { Net.loading = null; sc.remove(); rej(new Error('load')); };
+    document.head.appendChild(sc);
+  });
+}
+function attachConn(conn) {
+  conn.on('open', () => {
+    if (Net.conn && Net.conn !== conn) { const old = Net.conn; Net.conn = null; try { old.close(); } catch { } }
+    Net.conn = conn; Net.pendingConn = null; Net.lastSeen = Date.now(); clearTimeout(Net.rejoinT);
+    if (!Net.host) conn.send({ t: 'hello', v: PROTO });
+  });
+  conn.on('data', m => onNetMessage(conn, m));
+  conn.on('close', () => { if (Net.conn === conn) { Net.conn = null; onLinkLost(); } });
+  conn.on('error', e => console.warn('conn error', e));
+}
+function startHosting(code, resume) {
+  const id = code || makeCode(); Net.code = id; updateLobby();
+  const peer = new Peer(ID_PREFIX + id, { debug: 1 }); Net.peer = peer;
+  setNetStatus('connecting');
+  peer.on('open', () => { if (peer !== Net.peer) return; Net.hostTries = 0; setNetStatus(linkOpen() ? 'ok' : Net.started ? 'lost' : 'waiting'); updateLobby(); });
+  peer.on('connection', conn => { if (peer === Net.peer) attachConn(conn); });
+  peer.on('disconnected', () => setTimeout(() => { if (peer === Net.peer && peer.disconnected && !peer.destroyed) try { peer.reconnect(); } catch { } }, 2000));
+  peer.on('error', err => {
+    if (peer !== Net.peer) return;
+    if (err.type === 'unavailable-id') {
+      peer.destroy();
+      if (resume && ++Net.hostTries < 12) setTimeout(() => { if (peer === Net.peer) startHosting(id, true); }, 2500);
+      else startHosting(null, false);
+      return;
+    }
+    if (err.type === 'browser-incompatible') return netFatal('이 브라우저는 WebRTC를 지원하지 않아 온라인 플레이를 할 수 없어요.');
+    if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(err.type)) setNetStatus('server');
+    console.warn('peer error', err.type, err);
+  });
+}
+function onHello(m) {
+  if (m.v !== PROTO) { Net.send({ t: 'bye', reason: 'version' }); return; }
+  const first = !Net.started;
+  Net.on = true;
+  if (first) {
+    Net.started = true; Net.inLobby = false; closeModal();
+    setHash('host', Net.code);
+    S.score = 0; startStage(Net.startStageIdx, false, newSeed());
+    banner('연결 완료!', `나는 ${roleName(Net.role)}`, Net.role === 'P1' ? 'var(--p1)' : 'var(--p2)');
+  }
+  setNetStatus('ok');
+  hostSend('welcome');
+  netClasses(); if (!S.busy) defaultMsg();
+}
+function createGuestPeer() {
+  try { Net.peer?.destroy(); } catch { }
+  const peer = new Peer({ debug: 1 }); Net.peer = peer;
+  peer.on('open', () => { if (peer === Net.peer) connectToHost(); });
+  peer.on('disconnected', () => { if (peer === Net.peer && !peer.destroyed) scheduleRejoin(2000); });
+  peer.on('error', err => {
+    if (peer !== Net.peer) return;
+    if (err.type === 'peer-unavailable') {
+      if (!Net.joinedOnce) return joinFailed('그 코드의 방을 찾을 수 없어요. 코드를 확인하거나, 방장 화면에 코드가 떠 있는지 확인해 주세요.');
+      setNetStatus('lost'); return scheduleRejoin(3000);
+    }
+    if (err.type === 'browser-incompatible') return netFatal('이 브라우저는 WebRTC를 지원하지 않아 온라인 플레이를 할 수 없어요.');
+    setNetStatus(Net.joinedOnce ? 'lost' : 'server'); scheduleRejoin(4000);
+    console.warn('peer error', err.type, err);
+  });
+}
+function connectToHost() {
+  if (linkOpen()) return;
+  if (!Net.peer || !Net.peer.open) return scheduleRejoin(2000);
+  if (Net.pendingConn) try { Net.pendingConn.close(); } catch { }
+  const conn = Net.peer.connect(ID_PREFIX + Net.code, { reliable: true, serialization: 'json' });
+  Net.pendingConn = conn; attachConn(conn);
+  scheduleRejoin(7000); // if it hasn't opened by then, try again
+}
+function scheduleRejoin(ms) { clearTimeout(Net.rejoinT); Net.rejoinT = setTimeout(rejoin, ms); }
+function rejoin() {
+  if (Net.host || !Net.code || linkOpen() || (!Net.on && !Net.inLobby)) return;
+  const p = Net.peer;
+  if (!p || p.destroyed) return createGuestPeer();
+  if (p.disconnected) { try { p.reconnect(); } catch { return createGuestPeer(); } return scheduleRejoin(5000); }
+  connectToHost();
+}
+function onWelcome(m, fromQueue) {
+  if (m.v !== PROTO) return netFatal('상대와 게임 버전이 달라요. 두 폰 모두 페이지를 새로고침해 주세요.');
+  const canNow = fromQueue || Net.inLobby || !S.busy || S.over || Object.keys(Net.waiters).length;
+  if (!canNow) { Net.queue.push(m); return; }
+  if (!fromQueue) { Net.queue = []; Net.stash = {}; }
+  const first = !Net.joinedOnce;
+  Net.on = true; Net.role = m.role; Net.inLobby = false; Net.joinedOnce = true;
+  setHash('join', Net.code); setNetStatus('ok');
+  applySnapshot(m.snap);
+  banner(first ? '연결 완료!' : '다시 연결됨', `나는 ${roleName(Net.role)}`, Net.role === 'P1' ? 'var(--p1)' : 'var(--p2)');
+}
+function onLinkLost() {
+  if (!Net.on && !Net.inLobby) return;
+  setNetStatus('lost');
+  if (!Net.host) scheduleRejoin(1200);
+}
+function onBye(m) {
+  const why = m.reason === 'version' ? '상대와 게임 버전이 달라요. 두 폰 모두 새로고침해 주세요.' : '상대가 온라인 게임을 나갔어요.';
+  leaveOnline(false);
+  modal({ title: '<small>ONLINE</small>연결 종료', html: `${why}<p class="note">지금 판은 이 휴대폰에서 둘이 번갈아 이어서 할 수 있어요.</p>`, buttons: [{ label: '확인', value: 'ok', cls: 'primary big' }] })
+    .then(() => { if (!S.over) setTurn(S.turn, true); });
+}
+function netFatal(text) {
+  leaveOnline(false);
+  modal({ title: '<small>ONLINE</small>연결할 수 없어요', html: text, buttons: [{ label: '확인', value: 'ok', cls: 'primary big' }] }).then(() => showHelp(false));
+}
+function leaveOnline(notify) {
+  if (notify && linkOpen()) Net.send({ t: 'bye' });
+  const p = Net.peer;
+  setTimeout(() => { try { p?.destroy(); } catch { } }, 200);
+  if (Net.host && Net.code) try { localStorage.removeItem('foldlock.room.' + Net.code); } catch { }
+  clearTimeout(Net.rejoinT);
+  Object.assign(Net, { on: false, host: false, role: null, code: null, peer: null, conn: null, pendingConn: null, queue: [], stash: {}, waiters: {},
+    inLobby: false, joinedOnce: false, started: false, pendingSnap: null });
+  setHash(null); setNetStatus('off'); netClasses();
+  if (!S.busy && S.started) { if (S.over) restartStage(); else setTurn(S.turn, true); }
+}
+setInterval(() => {
+  if (!Net.conn) return;
+  if (Net.conn.open) Net.send({ t: 'ping' });
+  if (Date.now() - Net.lastSeen > 10000) { const c = Net.conn; Net.conn = null; try { c.close(); } catch { } onLinkLost(); }
+}, 3000);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !Net.on) return;
+  if (linkOpen()) Net.send({ t: 'ping' });
+  else if (!Net.host) rejoin();
+  else if (Net.peer?.disconnected && !Net.peer.destroyed) try { Net.peer.reconnect(); } catch { }
+});
+
+/* ---- lobby screens ---- */
+async function needPeerJS(restoreBusy) {
+  try { await loadPeerJS(); return true; }
+  catch { await modal({ title: '<small>ONLINE</small>연결 모듈을 불러오지 못했어요', html: '인터넷 연결을 확인한 뒤 다시 시도해 주세요. (온라인 플레이에는 인터넷이 필요합니다)', buttons: [{ label: '확인', value: 'ok', cls: 'primary big' }] }); showHelp(restoreBusy); return false; }
+}
+async function openOnlineLobby(restoreBusy) {
+  setBusy(true);
+  const v = await modal({
+    title: '<small>ONLINE CO-OP</small>📱 두 폰으로 플레이',
+    html: `두 휴대폰을 인터넷으로 이어서, 각자 <b>자기 역할만</b> 조작합니다. 한 명이 방을 만들고, 다른 한 명이 <b>4자리 코드</b>로 들어오세요.
+      <div class="choices">
+        <div class="choice" data-val="host"><span class="ic">🏠</span><b>방 만들기</b><span>역할과 시작 스테이지를 고르고 코드를 받아요.</span></div>
+        <div class="choice" data-val="join"><span class="ic">🔑</span><b>참가하기</b><span>상대 화면의 코드를 입력해요.</span></div>
+      </div>
+      <p class="note">상대는 같은 주소로 이 페이지를 열어야 합니다. 연결이 끊겨도 같은 코드로 자동으로 다시 이어집니다.</p>`,
+    buttons: [{ label: '뒤로', value: 'back' }],
+  });
+  if (v === 'host') return hostSetup(restoreBusy);
+  if (v === 'join') return joinSetup(restoreBusy);
+  return showHelp(restoreBusy);
+}
+async function hostSetup(restoreBusy) {
+  let role = 'P1', st = S.started && !S.tutorial ? S.stage : 0;
+  const v = await modal({
+    title: '<small>CREATE ROOM</small>🏠 방 만들기',
+    html: `<h4>내 역할</h4>
+      <div class="seg"><button data-role="P1" class="on">P1 시프터<small>판 설계 · 교환/밀기</small></button><button data-role="P2">P2 폴더<small>공간 집행 · 접기</small></button></div>
+      <h4>시작 스테이지</h4>
+      <div class="stages">${STAGES.map((s, i) => `<button data-st="${i}" class="${i === st ? 'cur' : ''}" title="${s.name}">${i + 1}</button>`).join('')}</div>
+      <p class="note">상대는 나머지 역할을 맡습니다. 스테이지 진행은 방장이 고릅니다.</p>`,
+    buttons: [{ label: '뒤로', value: 'back' }, { label: '방 열기 ▶', value: 'open', cls: 'primary big' }],
+    onOpen: m => {
+      m.querySelectorAll('[data-role]').forEach(b => b.onclick = () => { role = b.dataset.role; m.querySelectorAll('[data-role]').forEach(x => x.classList.toggle('on', x === b)); Sound.click(); });
+      m.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { st = +b.dataset.st; m.querySelectorAll('[data-st]').forEach(x => x.classList.toggle('cur', x === b)); Sound.click(); });
+    },
+  });
+  if (v === 'back') return openOnlineLobby(restoreBusy);
+  if (!await needPeerJS(restoreBusy)) return;
+  Object.assign(Net, { host: true, role, startStageIdx: st, inLobby: true, started: false });
+  startHosting(null, false);
+  const r = await modal({
+    title: '<small>ROOM CODE</small>상대에게 이 코드를 알려 주세요',
+    html: `<div class="roomcode" id="roomCode">····</div>
+      나는 <b class="${role === 'P1' ? 'k1' : 'k2'}">${roleName(role)}</b> · 상대는 <b class="${role === 'P1' ? 'k2' : 'k1'}">${roleName(otherRole(role))}</b>
+      <div class="linkbox"><input id="roomLink" readonly><button class="btn" data-act="copy">복사</button>${navigator.share ? '<button class="btn" data-act="share">공유</button>' : ''}</div>
+      <p class="netline" id="lobbyStatus"></p>
+      <p class="note">상대가 링크를 열거나 코드를 입력하면 바로 시작합니다.${location.protocol === 'file:' ? ' (지금은 파일로 열려 있어 링크는 이 기기에서만 열립니다. 상대에겐 코드를 알려 주세요.)' : ''}</p>`,
+    buttons: [{ label: '취소', value: 'cancel' }],
+    onOpen: m => {
+      updateLobby(); setNetStatus(Net.status);
+      m.querySelector('[data-act="copy"]').onclick = () => copyLink(m);
+      const sh = m.querySelector('[data-act="share"]');
+      if (sh) sh.onclick = () => { if (Net.code) navigator.share({ title: 'FOLD-LOCK', text: `폴드-락 같이 해요! 방 코드 ${Net.code}`, url: shareLink() }).catch(() => { }); };
+    },
+  });
+  if (r === 'cancel') { leaveOnline(false); showHelp(restoreBusy); }
+}
+function copyLink(m) {
+  if (!Net.code) return;
+  const done = () => { const b = m.querySelector('[data-act="copy"]'); b.textContent = '복사됨 ✓'; setTimeout(() => b.textContent = '복사', 1500); };
+  const fallback = () => { const i = m.querySelector('#roomLink'); i.select(); try { document.execCommand('copy'); done(); } catch { } };
+  if (navigator.clipboard) navigator.clipboard.writeText(shareLink()).then(done, fallback); else fallback();
+}
+async function joinSetup(restoreBusy, prefill = '', err = '') {
+  const v = await modal({
+    title: '<small>JOIN ROOM</small>🔑 참가하기',
+    html: `방장 화면에 보이는 <b>4자리 코드</b>를 입력하세요.
+      <input id="codeIn" class="codein" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" placeholder="ABCD" value="${prefill}">
+      <p class="neterr" id="codeErr">${err}</p>`,
+    buttons: [{ label: '뒤로', value: 'back' }, { label: '참가 ▶', value: 'go', cls: 'primary big' }],
+    onOpen: m => {
+      const i = m.querySelector('#codeIn');
+      setTimeout(() => i.focus(), 50);
+      i.oninput = () => { i.value = i.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); };
+      i.onkeydown = e => { if (e.key === 'Enter') m.querySelector('.btn.primary').click(); };
+    },
+  });
+  if (v === 'back') return openOnlineLobby(restoreBusy);
+  const code = ($('#codeIn').value || '').toUpperCase();
+  if (code.length !== 4 || [...code].some(ch => !CODE_CHARS.includes(ch))) return joinSetup(restoreBusy, code, '코드는 영문/숫자 4자리예요. (0·O·1·I는 쓰지 않아요)');
+  startJoinFlow(code, restoreBusy);
+}
+async function startJoinFlow(code, restoreBusy = false) {
+  setBusy(true);
+  if (!await needPeerJS(restoreBusy)) return;
+  Object.assign(Net, { host: false, code, inLobby: true, joinedOnce: false, restoreBusy });
+  modal({
+    title: '<small>JOINING</small>방에 들어가는 중',
+    html: `<div class="roomcode">${code}</div><p class="netline" id="lobbyStatus"></p>`,
+    buttons: [{ label: '취소', value: 'cancel' }],
+    onOpen: () => setNetStatus('connecting'),
+  }).then(r => { if (r === 'cancel') { leaveOnline(false); showHelp(restoreBusy); } });
+  createGuestPeer();
+}
+function joinFailed(text) {
+  if (!Net.inLobby) return;
+  const code = Net.code, rb = Net.restoreBusy || false;
+  leaveOnline(false);
+  joinSetup(rb, code, text);
+}
+function resumeHost(code) {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem('foldlock.room.' + code)); } catch { }
+  if (!saved || Date.now() - saved.at > 6 * 3600e3) return false;
+  Object.assign(Net, { on: true, host: true, role: saved.role, code, started: true });
+  const s = saved.snap;
+  if (s.over) { S.score = s.overKind === 'clear' ? s.score : s.stageStartScore; startStage(s.overKind === 'clear' ? (s.stage + 1) % STAGES.length : s.stage, true); }
+  else applySnapshot(s);
+  loadPeerJS().then(() => startHosting(code, true), () => netFatal('연결 모듈을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.'));
+  setNetStatus('connecting');
+  return true;
+}
+
 /* =====================================================================
    Input
    ===================================================================== */
@@ -1158,18 +1653,18 @@ function pickLine(x, y) {
   best.side = best.k < 3 ? 'A' : best.k > 3 ? 'B' : (best.off < 0 ? 'A' : 'B');
   return best;
 }
-const foldMode = () => !S.busy && !S.over && (S.turn === 'P2' || (S.turn === 'P1' && S.peek));
+const foldMode = () => !S.busy && !S.over && (S.turn === 'P2' || (S.turn === 'P1' && S.peek) || (Net.on && !myTurn()));
 function updateHover(e) {
   if (!foldMode()) return;
   const [x, y] = localXY(e), L = pickLine(x, y), key = L ? L.axis + L.k + L.side : null;
   if (key === S.hoverKey) return;
-  S.hoverKey = key;
+  S.hoverKey = key; sendHover({ f: key });
   if (!L) { S.hover = null; clearGhost(); defaultMsg(); return; }
   S.hover = planFold(S.board, L.axis, L.k, L.side); renderGhost(S.hover); describePlan(S.hover);
   if (S.tutorial) tutOnHover(key);
 }
 wrapEl.addEventListener('pointermove', e => { if (e.pointerType !== 'touch') updateHover(e); });
-wrapEl.addEventListener('pointerleave', () => { if (foldMode() && S.hoverKey) { S.hover = null; S.hoverKey = null; clearGhost(); defaultMsg(); } });
+wrapEl.addEventListener('pointerleave', () => { if (foldMode() && S.hoverKey) { S.hover = null; S.hoverKey = null; clearGhost(); defaultMsg(); sendHover({}); } });
 wrapEl.addEventListener('pointerup', e => {
   if (e.target.closest('.arw') || S.busy || S.over) return;
   Sound.init();
@@ -1179,13 +1674,15 @@ wrapEl.addEventListener('pointerup', e => {
     const key = L.axis + L.k + L.side;
     if (e.pointerType === 'touch' && S.hoverKey !== key) { updateHover(e); setMsg($('#msg').innerHTML + (S.turn === 'P2' ? ' · <b>한 번 더 탭하면 접기</b>' : ''), $('#msg').className); return; }
     if (S.turn !== 'P2') return;
+    if (!myTurn()) return notMine();
     if (S.tutorial && !((key === 'V4B' && S.tstep >= 2) || (key === 'V2A' && S.tstep === 4)))
       return tutNudge(S.tstep === 3 ? '먼저 2번째 세로선 위에 올려 미리보기를 확인하세요.' : '튜토리얼에서는 반짝이는 선을 사용해 주세요.');
     S.hoverKey = null;
-    tryFold(planFold(S.board, L.axis, L.k, L.side));
+    act({ type: 'fold', axis: L.axis, k: L.k, side: L.side });
     return;
   }
   if (S.turn !== 'P1') return;
+  if (!myTurn()) return notMine();
   const cellEl = document.elementFromPoint(e.clientX, e.clientY)?.closest('.cell'); if (!cellEl) return;
   const rc = [+cellEl.dataset.r, +cellEl.dataset.c], v = S.board[rc[0]][rc[1]];
   if (S.tutorial) {
@@ -1193,16 +1690,16 @@ wrapEl.addEventListener('pointerup', e => {
     if (!TUT_SWAP.some(([r, c]) => r === rc[0] && c === rc[1])) return tutNudge('반짝이는 두 칸을 차례로 눌러 주세요.');
   }
   if (S.sel) {
-    if (S.sel[0] === rc[0] && S.sel[1] === rc[1]) { S.sel = null; render(); defaultMsg(); return; }
-    if (canSwap(S.board, S.sel, rc)) { p1Swap(S.sel, rc); return; }
+    if (S.sel[0] === rc[0] && S.sel[1] === rc[1]) { S.sel = null; render(); defaultMsg(); sendHover({}); return; }
+    if (canSwap(S.board, S.sel, rc)) { act({ type: 'swap', a: S.sel, c: rc }); return; }
   }
   if (v === PIN) { setMsg('고정 핀은 움직일 수 없습니다. 이웃 칸에서 같은 색을 터뜨려 풀어야 해요.', 'bad'); flash(S.tileEls[rc[0]][rc[1]], 'shake'); S.sel = null; render(); return; }
-  S.sel = rc; Sound.click(); render(); defaultMsg();
+  S.sel = rc; Sound.click(); render(); defaultMsg(); sendHover({ c: rc });
   if (!document.querySelector('.cell.cand')) setMsg('이 칸과 바꿀 수 있는 인접 칸이 없습니다. (빈칸끼리·같은 색끼리·핀은 교환 불가)', 'warn');
 });
 $('#arrows').addEventListener('click', e => {
-  const b = e.target.closest('.arw'); if (!b || b.disabled || S.busy || S.over || S.turn !== 'P1' || S.tutorial) return;
-  Sound.init(); S.sel = null; p1Shift(b.dataset.axis, +b.dataset.idx, +b.dataset.dir);
+  const b = e.target.closest('.arw'); if (!b || b.disabled || S.busy || S.over || S.turn !== 'P1' || S.tutorial || !myTurn()) return;
+  Sound.init(); S.sel = null; act({ type: 'shift', axis: b.dataset.axis, idx: +b.dataset.idx, dir: +b.dataset.dir });
 });
 $('#arrows').addEventListener('pointerover', e => {
   const b = e.target.closest('.arw'); if (!b || S.busy || S.turn !== 'P1') return;
@@ -1212,16 +1709,22 @@ $('#arrows').addEventListener('pointerover', e => {
     setMsg(hasPin ? '핀이 박힌 줄은 밀 수 없습니다.' : '밀어도 달라지는 것이 없는 줄입니다.', 'warn'); return;
   }
   renderShiftGhost(b.dataset.axis, +b.dataset.idx, +b.dataset.dir);
+  sendHover({ s: [b.dataset.axis, +b.dataset.idx, +b.dataset.dir] });
 });
-$('#arrows').addEventListener('pointerout', e => { if (e.target.closest('.arw') && !S.busy && S.turn === 'P1') { clearGhost(); defaultMsg(); } });
-$('#btnPassP1').onclick = () => { if (S.busy || S.over || S.turn !== 'P1') return; Sound.init(); Sound.click(); setTurn('P2'); };
-$('#btnPassP2').onclick = () => { if (S.busy || S.over || S.turn !== 'P2') return; Sound.init(); Sound.click(); endRound(); };
+$('#arrows').addEventListener('pointerout', e => { if (e.target.closest('.arw') && !S.busy && S.turn === 'P1') { clearGhost(); defaultMsg(); sendHover({}); } });
+$('#btnPassP1').onclick = () => { if (S.busy || S.over || S.turn !== 'P1' || !myTurn()) return; Sound.init(); act({ type: 'pass1' }); };
+$('#btnPassP2').onclick = () => { if (S.busy || S.over || S.turn !== 'P2' || !myTurn()) return; Sound.init(); act({ type: 'pass2' }); };
 $('#btnPeek').onclick = () => {
   if (S.busy || S.turn !== 'P1') return; Sound.init(); Sound.click();
   S.peek = !S.peek; S.sel = null; S.hoverKey = null; clearGhost(); render(); defaultMsg();
 };
-$('#btnRestart').onclick = () => { if (S.busy && !S.over) return; Sound.init(); restartStage(); };
-$('#btnHelp').onclick = () => { if (S.busy && !S.over) return; Sound.init(); showHelp(false); };
+$('#btnRestart').onclick = () => {
+  if (S.busy && !S.over) return; Sound.init();
+  if (Net.on && !Net.host) { Net.send({ t: 'req', what: 'restart' }); setMsg('방장 휴대폰에 스테이지 다시 시작을 요청했어요.', 'ok'); return; }
+  restartStage();
+};
+$('#btnHelp').onclick = () => { if (S.busy && !S.over) return; Sound.init(); showHelp(S.busy); };
+$('#netInfo').onclick = () => { if (S.busy && !S.over) return; Sound.init(); showHelp(S.busy); };
 $('#btnSound').onclick = e => { Sound.init(); Sound.enabled = !Sound.enabled; e.currentTarget.classList.toggle('off', !Sound.enabled); };
 addEventListener('keydown', e => {
   if (e.key === 'Escape') {
@@ -1234,9 +1737,13 @@ addEventListener('resize', () => { layout(); });
 
 /* ---------- boot ---------- */
 buildCells();
-S.board = parseBoard(STAGES[0].rows);
+S.board = parseBoard(STAGES[0].rows); S.rngState = newSeed();
 layout(); render(); setTurn('P1', true);
-showHelp(true);
+{
+  const hm = /^#(join|host)=([A-Z0-9]{4})$/i.exec(location.hash);
+  if (hm && hm[1].toLowerCase() === 'join') startJoinFlow(hm[2].toUpperCase(), false);
+  else if (!(hm && resumeHost(hm[2].toUpperCase()))) showHelp(false);
+}
 </script>
 </body>
 </html>
