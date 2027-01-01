@@ -19,6 +19,7 @@
       elapsed: 0,
       hints: 0,
       done: false,
+      daily: data.daily || null, // date of the daily puzzle this is, if any
     };
 
     const isGiven = (i) => puzzle[i] !== 0;
@@ -145,6 +146,7 @@
         redo: game.redoStack,
         elapsed: Math.round(game.elapsed),
         hints: game.hints,
+        ...(game.daily && { daily: game.daily }),
       };
     };
 

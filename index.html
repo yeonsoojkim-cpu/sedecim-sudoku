@@ -23,6 +23,7 @@
     <button id="theme" class="icon" title="Switch theme" aria-label="Switch theme" data-i18n-title="theme" data-i18n-label="theme">◐</button>
     <button id="help" class="icon" title="How to play" aria-label="How to play" data-i18n-title="help" data-i18n-label="help">?</button>
     <button id="lang" class="icon lang" type="button">한</button>
+    <button id="daily" class="daily" type="button" title="Daily puzzle" aria-label="Daily puzzle" data-i18n-title="daily" data-i18n-label="daily">★ <span class="daily-word" data-i18n="dailyShort">Daily</span> <b id="daily-count">0</b></button>
     <button id="new" class="primary" data-i18n="newGame">New game</button>
   </div>
 </header>
@@ -81,6 +82,7 @@
 <dialog id="new-dialog">
   <form method="dialog">
     <div class="dialog-head"><h2 data-i18n="newGame">New game</h2><button type="button" id="lang-new" class="chip">한국어</button></div>
+    <button type="button" id="daily-from-new" class="wide" data-i18n="daily">Daily puzzle</button>
     <div id="levels"></div>
     <label class="number"><span data-i18n="puzzleNumber">Puzzle number</span>
       <input id="number" type="number" min="1" max="999999999" inputmode="numeric" placeholder="random" data-i18n-placeholder="random">
@@ -109,7 +111,8 @@
       <tr><th>Undo / redo</th><td>Ctrl+Z / Ctrl+Y</td></tr>
       <tr><th>Hint · Pause</th><td>H · P</td></tr>
     </table>
-    <p class="muted" data-i18n-html="helpPhone"><b>Rapid entry</b>: turn it on, pick a symbol, then tap cells one after another (works with Notes too). On small screens, cells with many pencil marks get tiny: select the cell to read them below the board, or use Zoom.</p>
+    <p class="muted" data-i18n-html="helpPhone"><b>Rapid entry</b>: turn it on, pick a symbol, then tap cells one after another (works with Notes too). Pencil marks are small on a phone: select a cell to read them below the board, or use Zoom.</p>
+    <p class="muted" data-i18n-html="helpDaily"></p>
     <div class="dialog-actions"><button class="primary" data-i18n="gotIt">Got it</button></div>
   </form>
 </dialog>
@@ -119,9 +122,42 @@
     <div class="trophy" aria-hidden="true">★</div>
     <h2 data-i18n="solved">Solved!</h2>
     <p id="win-text"></p>
+    <p id="win-daily" hidden></p>
     <div class="dialog-actions">
+      <button value="share" id="win-share" data-i18n="share" hidden>Share</button>
       <button value="close" data-i18n="admire">Admire the grid</button>
       <button value="new" class="primary" data-i18n="another">Another puzzle</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="daily-dialog">
+  <form method="dialog">
+    <div class="dialog-head"><h2 data-i18n="daily">Daily puzzle</h2><span id="daily-date" class="muted"></span></div>
+    <dl class="streaks">
+      <div><dt data-i18n="streakCurrent">Current streak</dt><dd id="daily-current">0</dd></div>
+      <div><dt data-i18n="streakBest">Best streak</dt><dd id="daily-best">0</dd></div>
+      <div><dt data-i18n="streakTotal">Days solved</dt><dd id="daily-total">0</dd></div>
+    </dl>
+    <p id="daily-status"></p>
+    <div id="daily-share-box" hidden>
+      <textarea id="daily-share-text" rows="4" readonly aria-label="Result to share" data-i18n-label="shareLabel"></textarea>
+      <div class="share-row">
+        <span id="daily-share-note" class="muted" role="status"></span>
+        <button type="button" id="daily-share" data-i18n="share">Share</button>
+      </div>
+    </div>
+    <p class="muted" data-i18n="dailyRules"></p>
+    <div id="daily-generating" hidden>
+      <div class="bar"><i id="daily-gen-bar"></i></div>
+      <p id="daily-gen-text" class="muted" aria-live="polite"></p>
+    </div>
+    <button type="button" id="daily-yesterday" class="wide" data-i18n="dailyYesterday" hidden></button>
+    <p id="daily-replaces" class="muted" data-i18n="dailyReplaces" hidden></p>
+    <button type="button" id="daily-back" class="wide" data-i18n="dailyBack" hidden></button>
+    <div class="dialog-actions">
+      <button value="close" data-i18n="close">Close</button>
+      <button type="button" id="daily-play" class="primary"></button>
     </div>
   </form>
 </dialog>
@@ -132,6 +168,7 @@
 <script src="js/engine.js"></script>
 <script src="js/i18n.js"></script>
 <script src="js/game.js"></script>
+<script src="js/daily.js"></script>
 <script src="js/ui.js"></script>
 </body>
 </html>

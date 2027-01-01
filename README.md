@@ -26,6 +26,23 @@ Every puzzle has exactly one solution. The generator only removes clues while th
 
 A level plus a puzzle number always gives the same puzzle. Enter the number under **New game**, or open `index.html#hard-2026`.
 
+## Daily puzzle and streaks
+
+The **★ Daily** button opens one puzzle per calendar date. There is no server: the date picks the level and puzzle number, so everyone whose device shows the same date gets the same grid.
+
+| Mon | Tue | Wed | Thu | Fri | Sat | Sun |
+|---|---|---|---|---|---|---|
+| Easy | Medium | Medium | Hard | Hard | Expert | Master |
+
+- A day counts when you solve its puzzle on that date or the next, so a game that runs past midnight is not lost. The current streak ends today or yesterday; the best streak is your longest ever.
+- The daily is saved separately from your other game, so neither replaces the other. Starting a new daily discards an unfinished daily from the day before.
+- **Share** copies (or, on a phone, sends) the date, level, time, hint count and streak. It never includes any of the grid.
+- Streaks live in this browser only (`localStorage`). Clearing site data or switching devices resets them, and they follow the device clock.
+
+A link ending in `#daily` opens today's puzzle.
+
+![Daily puzzle](docs/daily.png)
+
 ## Controls
 
 | Action | Keyboard | Mouse / touch |
@@ -41,7 +58,7 @@ A level plus a puzzle number always gives the same puzzle. Enter the number unde
 - **Auto notes** fills in every candidate. Placing a symbol removes that mark from its row, column and box.
 - **Check** marks wrong entries. Clashes are highlighted as you type.
 - **Rapid entry**: pick a symbol first, then tap cell after cell (also in notes mode).
-- On a phone, cells show their pencilled symbols, smaller as there are more. Select a cell to read them under the board, or use **Zoom in**.
+- Pencil marks are one size, each symbol in its own fixed slot in the cell. On a phone they are small: select a cell to read them under the board, or use **Zoom in**.
 - The game saves itself in the browser and pauses when you switch tabs.
 
 ## Development
@@ -51,6 +68,7 @@ index.html      page
 css/style.css   layout and themes
 js/engine.js    solver, logical rater, hints, generator
 js/game.js      moves, notes, undo, saving
+js/daily.js     daily puzzle and streak rules
 js/i18n.js      English and Korean text
 js/ui.js        rendering, input, worker, timer
 tests/          bun tests
@@ -67,4 +85,4 @@ bun tools/bench.js 200
 PER_LEVEL=100 bun test tests/generator.test.js   # longer soak (bash)
 ```
 
-One test snapshots the first puzzle of each level. If you change the generator on purpose, existing puzzle numbers will give different puzzles; update with `bun test -u`.
+Tests snapshot the first puzzle of each level and one daily puzzle. If you change the generator or the weekday levels on purpose, existing puzzle numbers and dailies will give different puzzles; update with `bun test -u`.

@@ -7,6 +7,11 @@
   const $ = (id) => document.getElementById(id);
   const SAVE_KEY = 'sedecim.save';
   const PREFS_KEY = 'sedecim.prefs';
+  /* The daily has its own slot, so opening it never discards another game. */
+  const DAILY_SAVE_KEY = 'sedecim.daily';
+  const STATS_KEY = 'sedecim.streak';
+  const D = window.SedecimDaily;
+  const today = () => D.dateKey(new Date());
   const I = window.SedecimText;
   const t = I.t;
 
@@ -39,6 +44,8 @@
   let hint = null; // { chain, index }
   let wrong = new Set();
   let lastTick = 0;
+  let byKeyboard = false; // the selection was last moved with the arrow keys
+  let shownDay = today();
 
   /* ---------- board and keypad construction ---------- */
   const cells = [];
@@ -64,7 +71,10 @@
     const b = document.createElement('button');
     b.type = 'button';
     b.innerHTML = E.SYMBOLS[v - 1] + '<small></small>';
-    b.addEventListener('click', () => enter(v, false));
+    b.addEventListener('click', () => {
+      byKeyboard = false;
+      enter(v, false);
+    });
     $('keypad').appendChild(b);
     keys.push(b);
   }
@@ -157,7 +167,9 @@
     const filled = game.values.reduce((n, v) => n + (v ? 1 : 0), 0);
     $('filled').textContent = filled + ' / 256';
     $('filled-bar').style.width = (filled / 2.56) + '%';
-    $('puzzle-label').textContent = I.levelName(E.LEVELS[game.level]) + ' · #' + game.number;
+    $('puzzle-label').textContent = game.daily
+      ? t('dailyLabel', { date: game.daily, level: I.levelName(E.LEVELS[game.level]) })
+      : I.levelName(E.LEVELS[game.level]) + ' · #' + game.number;
     renderInspector();
     renderTimer();
   }
@@ -204,6 +216,7 @@
     lastTick = now;
   }
   setInterval(() => {
+    if (today() !== shownDay) newDay();
     const before = game ? Math.floor(game.elapsed) : 0;
     tick();
     if (game && Math.floor(game.elapsed) !== before) {
@@ -213,7 +226,7 @@
   }, 250);
 
   function save() {
-    if (game) store.set(SAVE_KEY, game.serialize());
+    if (game) store.set(game.daily ? DAILY_SAVE_KEY : SAVE_KEY, game.serialize());
   }
 
   function setPaused(value) {
@@ -233,7 +246,7 @@
     if (document.hidden) {
       setPaused(true);
       save();
-    }
+    } else if (today() !== shownDay) newDay();
   });
   window.addEventListener('pagehide', () => {
     tick();
@@ -257,7 +270,9 @@
   function enter(v, forceNote) {
     if (!game || paused) return;
     closeHint();
-    if (quick) {
+    /* Typing into a cell reached with the arrows (or Shift+symbol) enters it directly. */
+    const typing = forceNote || (byKeyboard && selected >= 0 && !game.puzzle[selected]);
+    if (quick && !typing) {
       armed = armed === v && !autoArmed ? 0 : v;
       autoArmed = false;
       selected = -1;
@@ -435,12 +450,198 @@
     $('win-text').textContent =
       t('win', { level: I.levelName(E.LEVELS[game.level]), number: game.number, time: clock(time) }) +
       (game.hints === 1 ? t('winHint') : game.hints ? t('winHints', { n: game.hints }) : t(record ? 'winBest' : 'winEnd'));
+    finishDaily(time);
     $('win-dialog').returnValue = '';
     $('win-dialog').showModal();
     confetti();
   }
   $('win-dialog').addEventListener('close', () => {
     if ($('win-dialog').returnValue === 'new') openNewGame();
+    if ($('win-dialog').returnValue === 'share') openDaily();
+  });
+
+  /* ---------- daily puzzle and streaks ---------- */
+  const stats = () => D.sanitize(store.get(STATS_KEY));
+
+  function finishDaily(time) {
+    $('win-daily').hidden = !game.daily;
+    $('win-share').hidden = true;
+    if (!game.daily) return;
+    const result = D.record(stats(), game.daily, today(), { time, hints: game.hints });
+    if (result.counted) store.set(STATS_KEY, result.stats);
+    $('win-daily').textContent = result.counted
+      ? t('dailyDone', { n: D.summary(result.stats, today()).current })
+      : t('dailyLate');
+    $('win-share').hidden = !result.counted;
+    renderBadge();
+  }
+
+  function renderBadge() {
+    const s = D.summary(stats(), today());
+    $('daily-count').textContent = s.current;
+    $('daily').setAttribute('aria-label', t('daily') + ', ' + t('streakCurrent') + ' ' + s.current);
+    $('daily').classList.toggle('done', !!s.today);
+  }
+
+  function savedDaily() {
+    const saved = loadGame(E, store.get(DAILY_SAVE_KEY));
+    if (!saved || !saved.daily || Number.isNaN(D.dayNumber(saved.daily))) return null;
+    const want = D.spec(saved.daily);
+    return saved.level === want.level && saved.number === want.number ? saved : null;
+  }
+
+  /* The game for a date: the one on screen or in the daily slot, if it is that date's. */
+  function dailyGame(date) {
+    if (game && game.daily === date) return game;
+    const saved = savedDaily();
+    return saved && saved.daily === date ? saved : null;
+  }
+
+  /* Yesterday's unfinished daily can still count if it is finished today. */
+  function unfinishedYesterday() {
+    const saved = dailyGame(D.addDays(today(), -1));
+    return saved && !saved.done ? saved : null;
+  }
+
+  /* The date whose result the dialog can share: today's, or one just finished late. */
+  function shareable() {
+    const days = stats().days;
+    if (days[today()]) return today();
+    const yesterday = D.addDays(today(), -1);
+    return days[yesterday] && game && game.daily === yesterday ? yesterday : null;
+  }
+
+  function shareText(date) {
+    const entry = stats().days[date];
+    const s = D.summary(stats(), today());
+    const lines = [
+      t('shareTitle', { date, level: I.levelName(E.LEVELS[D.spec(date).level]) }),
+      t('shareSolved', { time: clock(entry.time) }) +
+        (entry.hints === 1 ? t('shareHint') : entry.hints ? t('shareHints', { n: entry.hints }) : t('shareNoHints')),
+      t('shareStreak', { n: s.current, best: s.best }),
+    ];
+    if (/^https?:$/.test(location.protocol)) lines.push(location.origin + location.pathname + '#daily');
+    return lines.join('\n');
+  }
+
+  function renderDaily() {
+    const date = today();
+    const level = E.LEVELS[D.spec(date).level];
+    const s = D.summary(stats(), date);
+    const current = dailyGame(date);
+    const late = unfinishedYesterday();
+
+    $('daily-date').textContent = date + ' · ' + I.levelName(level);
+    $('daily-current').textContent = s.current;
+    $('daily-best').textContent = s.best;
+    $('daily-total').textContent = s.total;
+    $('daily-status').textContent = s.today
+      ? t('dailySolved', { time: clock(s.today.time) })
+      : current
+        ? t('dailyProgress', { time: clock(current.elapsed) })
+        : t('dailyNew');
+    $('daily-play').textContent = t(s.today || (current && current.done) ? 'dailyView' : current ? 'dailyContinue' : 'dailyStart');
+    $('daily-play').hidden = !!s.today && !current;
+    $('daily-yesterday').hidden = !late;
+    $('daily-replaces').hidden = !late || !!current;
+
+    const shared = shareable();
+    $('daily-share-box').hidden = !shared;
+    if (shared) {
+      const text = shareText(shared);
+      $('daily-share-text').value = text;
+      $('daily-share-text').rows = text.split('\n').length;
+    }
+    $('daily-back').hidden = !(game && game.daily && loadGame(E, store.get(SAVE_KEY)));
+  }
+
+  function openDaily() {
+    closeHint(true);
+    tick();
+    save();
+    if ($('new-dialog').open) $('new-dialog').close();
+    $('daily-generating').hidden = true;
+    $('daily-share-note').textContent = '';
+    $('daily-play').disabled = false;
+    renderDaily();
+    if (!$('daily-dialog').open) $('daily-dialog').showModal();
+    ($('daily-play').hidden ? $('daily-share') : $('daily-play')).focus();
+  }
+
+  async function playDaily() {
+    const date = today();
+    const saved = dailyGame(date);
+    if (saved) {
+      if (saved !== game) begin(saved);
+      $('daily-dialog').close();
+      return setHash();
+    }
+    const mine = ++request;
+    const { level, number } = D.spec(date);
+    $('daily-play').disabled = true;
+    $('daily-generating').hidden = false;
+    $('daily-gen-bar').style.width = '0';
+    $('daily-gen-text').textContent = t('building');
+    try {
+      const data = await requestPuzzle(level, number, (p) => {
+        $('daily-gen-bar').style.width = Math.round(p.fraction * 100) + '%';
+        $('daily-gen-text').textContent = t('candidate', { n: p.attempt });
+      });
+      if (mine !== request) return;
+      begin(createGame(E, Object.assign({ daily: date }, data)));
+      $('daily-dialog').close();
+      setHash();
+    } catch (err) {
+      if (mine === request) $('daily-gen-text').textContent = t('buildFailed');
+    } finally {
+      if (mine === request) $('daily-play').disabled = false;
+    }
+  }
+
+  function playSaved(saved) {
+    if (!saved) return;
+    if (saved !== game) begin(saved);
+    $('daily-dialog').close();
+    setHash();
+  }
+
+  /* The calendar date changed while the page was open. */
+  function newDay() {
+    shownDay = today();
+    renderBadge();
+    if ($('daily-dialog').open) renderDaily();
+    else if (game && game.daily && !game.done) say(t(D.countsOn(game.daily, shownDay) ? 'newDailyOpen' : 'dailyExpired'));
+  }
+
+  async function share() {
+    const text = $('daily-share-text').value;
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+      try {
+        return await navigator.share({ text });
+      } catch (err) {
+        if (err.name === 'AbortError') return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      $('daily-share-note').textContent = t('copied');
+    } catch (err) {
+      $('daily-share-text').select();
+      $('daily-share-note').textContent = t('copyManually');
+    }
+  }
+
+  $('daily').addEventListener('click', openDaily);
+  $('daily-from-new').addEventListener('click', openDaily);
+  $('daily-play').addEventListener('click', playDaily);
+  $('daily-yesterday').addEventListener('click', () => playSaved(unfinishedYesterday()));
+  $('daily-back').addEventListener('click', () => playSaved(loadGame(E, store.get(SAVE_KEY))));
+  $('daily-share').addEventListener('click', share);
+  $('daily-dialog').addEventListener('close', () => {
+    request++;
+    stopWorker();
+    lastTick = performance.now();
+    if (!game) openNewGame();
   });
 
   function confetti() {
@@ -573,6 +774,8 @@
     setPaused(false);
     lastTick = performance.now();
     say('');
+    prefs.active = game.daily ? 'daily' : 'free';
+    store.set(PREFS_KEY, prefs);
     save();
     render();
   }
@@ -580,12 +783,13 @@
   /* The address bar carries the puzzle id, e.g. index.html#hard-42 */
   function setHash() {
     try {
-      window.history.replaceState(null, '', '#' + E.LEVELS[game.level].key + '-' + game.number);
+      window.history.replaceState(null, '', '#' + (game.daily ? 'daily' : E.LEVELS[game.level].key + '-' + game.number));
     } catch (err) {
       /* some file:// setups refuse; the label still shows the number */
     }
   }
   function puzzleFromHash() {
+    if (location.hash === '#daily') return { daily: true };
     const m = /^#([a-z]+)-(\d{1,9})$/.exec(location.hash);
     if (!m) return null;
     const level = E.LEVELS.findIndex((l) => l && l.key === m[1]);
@@ -601,6 +805,7 @@
   }
 
   function openNewGame(preset) {
+    if (preset && preset.daily) preset = null;
     closeHint(true);
     const level = preset ? preset.level : prefs.level;
     for (const input of document.querySelectorAll('input[name=level]')) {
@@ -635,8 +840,10 @@
     if (!game) e.preventDefault();
   });
   $('new-dialog').addEventListener('close', () => {
-    request++;
-    stopWorker();
+    if (!$('daily-dialog').open) {
+      request++;
+      stopWorker();
+    }
     lastTick = performance.now();
   });
   $('help-dialog').addEventListener('close', () => {
@@ -648,6 +855,7 @@
     const el = e.target.closest('.cell');
     if (!el || !game) return;
     closeHint();
+    byKeyboard = false;
     const i = Number(el.dataset.i);
     select(i);
     if (!quick || !armed || !playable()) return;
@@ -729,6 +937,8 @@
     if (move) {
       e.preventDefault();
       closeHint();
+      byKeyboard = true;
+      armed = 0;
       if (selected < 0) return select(0);
       const r = (E.ROW[selected] + move[0] + 16) % 16;
       const c = (E.COL[selected] + move[1] + 16) % 16;
@@ -760,8 +970,15 @@
 
   window.addEventListener('hashchange', () => {
     const wanted = puzzleFromHash();
-    if (wanted && !(game && game.level === wanted.level && game.number === wanted.number)) openNewGame(wanted);
+    if (wanted) follow(wanted);
   });
+
+  /* Act on the puzzle named in the address, unless it is already on screen. */
+  function follow(wanted) {
+    if (wanted.daily) {
+      if (!(game && game.daily === today())) openDaily();
+    } else if (!(game && !game.daily && game.level === wanted.level && game.number === wanted.number)) openNewGame(wanted);
+  }
 
   /* ---------- language ---------- */
   function applyLanguage() {
@@ -796,7 +1013,18 @@
   function toggleLanguage() {
     I.lang = prefs.lang = I.lang === 'ko' ? 'en' : 'ko';
     store.set(PREFS_KEY, prefs);
+    const url = new URL(location.href);
+    if (url.searchParams.has('lang')) {
+      url.searchParams.delete('lang');
+      try {
+        window.history.replaceState(null, '', url.href);
+      } catch (err) {
+        /* some file:// setups refuse */
+      }
+    }
     applyLanguage();
+    renderBadge();
+    if ($('daily-dialog').open) renderDaily();
   }
   $('lang').addEventListener('click', toggleLanguage);
   $('lang-new').addEventListener('click', toggleLanguage);
@@ -806,10 +1034,18 @@
   /* ?lang=ko wins, then the saved choice, then the browser's language */
   I.lang = new URLSearchParams(location.search).get('lang') || prefs.lang || (/^ko\b/i.test(navigator.language) ? 'ko' : 'en');
   applyLanguage();
-  const saved = loadGame(E, store.get(SAVE_KEY));
+  renderBadge();
   const wanted = puzzleFromHash();
+  const free = loadGame(E, store.get(SAVE_KEY));
+  const daily = savedDaily();
+  const named = wanted && !wanted.daily && free && free.level === wanted.level && free.number === wanted.number;
+  const saved = prefs.active === 'daily' && !named ? daily || free : free || daily;
   if (saved) {
     begin(saved);
-    if (wanted && (wanted.level !== saved.level || wanted.number !== saved.number)) openNewGame(wanted);
-  } else openNewGame(wanted);
+    /* A finished or expired daily from an earlier day gives way to today's. */
+    const stale = saved.daily && saved.daily !== today() && (saved.done || !D.countsOn(saved.daily, today()));
+    if (wanted) follow(wanted);
+    else if (stale) openDaily();
+  } else if (wanted && wanted.daily) openDaily();
+  else openNewGame(wanted);
 })();

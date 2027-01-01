@@ -15,6 +15,10 @@ test('every key the page asks for exists', () => {
   const keys = [...read('index.html').matchAll(/data-i18n(?:-\w+)?="(\w+)"/g), ...read('js/ui.js').matchAll(/\bt\('(\w+)'/g)];
   expect(keys.length).toBeGreaterThan(50);
   for (const [, key] of keys) expect(I.TEXT.en[key]).toBeDefined();
+  // keys chosen by a condition, as in t(done ? 'a' : 'b')
+  for (const [, call] of read('js/ui.js').matchAll(/\bt\(([^()]*(?:\([^()]*\))?[^()]*\?[^()]*)\)/g)) {
+    for (const [, key] of call.matchAll(/[?:] '(\w+)'/g)) expect([key, typeof I.TEXT.en[key]]).toEqual([key, 'string']);
+  }
 });
 
 test('levels, techniques and hint sentences are all in Korean', () => {
