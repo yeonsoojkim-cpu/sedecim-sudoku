@@ -1092,8 +1092,11 @@ async function chooseCombo(n) {
     if (m.local) pick = await pickHere(); // the partner left: choose on this phone
     else { pick = m.pick; closeModal(); }
   } else {
-    pick = await pickHere();
-    if (Net.on && g === S.gen) Net.send({ t: 'combo', pick, seq: S.seq });
+    // Already picked for this fold (a snapshot reopened the picker, e.g. after a reconnect)? Re-send that
+    // pick instead of asking again, so the two phones can never end up with different rewards.
+    const prev = Net.on && Net.lastPick && Net.lastPick.seq === S.seq ? Net.lastPick.pick : null;
+    pick = prev || await pickHere();
+    if (Net.on && g === S.gen) { Net.lastPick = { seq: S.seq, pick }; Net.send({ t: 'combo', pick, seq: S.seq }); }
   }
   if (g !== S.gen) return null;
   S.comboWait = 0;
@@ -1317,7 +1320,7 @@ const PEER_SRI = 'sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhr
 const PROTO = 2, ID_PREFIX = 'foldlock-v1-', CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const Net = {
   on: false, host: false, role: null, code: null, peer: null, conn: null, pendingConn: null,
-  queue: [], stash: {}, waiters: {}, inLobby: false, joinedOnce: false, started: false,
+  queue: [], stash: [], waiters: {}, inLobby: false, joinedOnce: false, started: false,
   pendingSnap: null, status: 'off', lastSeen: 0, rejoinT: null, hostTries: 0, startStageIdx: 0, loading: null,
   send(m) { try { if (this.conn && this.conn.open) this.conn.send(m); } catch (e) { console.warn('send failed', e); } },
 };
@@ -1400,13 +1403,16 @@ function showRemoteHover(m) {
 // leaveOnline() resolves them with { local: true } so the waiting screen can carry on offline.
 function deliver(m) {
   const w = Net.waiters[m.t];
-  if (!w) { Net.stash[m.t] = m; return; }
-  if (w.accept && !w.accept(m)) return;
+  if (!w || (w.accept && !w.accept(m))) {
+    // keep it for a later wait: a lagging phone can receive picks for two combos before reaching the first
+    Net.stash.push(m); if (Net.stash.length > 8) Net.stash.shift(); return;
+  }
   delete Net.waiters[m.t]; w.res(m);
 }
 function netAwait(kind, accept) {
   const ok = m => !accept || accept(m);
-  if (Net.stash[kind]) { const m = Net.stash[kind]; delete Net.stash[kind]; if (ok(m)) return Promise.resolve(m); }
+  const si = Net.stash.findIndex(m => m.t === kind && ok(m));
+  if (si >= 0) return Promise.resolve(Net.stash.splice(si, 1)[0]);
   const qi = Net.queue.findIndex(m => m.t === kind && ok(m));
   if (qi >= 0) return Promise.resolve(Net.queue.splice(qi, 1)[0]);
   // state that arrived while we were animating (e.g. a reconnect welcome) may already answer this wait
@@ -1437,7 +1443,7 @@ function pump() {
     if (!settled) {
       // Mid-animation only an authoritative state may cut in, and only while we're stuck waiting on
       // the network or an end screen. The newest one wins; anything queued before it is obsolete.
-      if (!(S.over || Object.keys(Net.waiters).length)) break;
+      if (!(S.over || S.comboWait || Object.keys(Net.waiters).length)) break;
       let last = -1; Net.queue.forEach((q, i) => { if (AUTH.has(q.t)) last = i; });
       if (last < 0) break;
       Net.queue.splice(0, last);
@@ -1607,9 +1613,9 @@ function rejoin() {
 }
 function onWelcome(m, fromQueue) {
   if (m.v !== PROTO) return netFatal('상대와 게임 버전이 달라요. 두 폰 모두 페이지를 새로고침해 주세요.');
-  const canNow = fromQueue || Net.inLobby || !S.busy || S.over || Object.keys(Net.waiters).length;
+  const canNow = fromQueue || Net.inLobby || !S.busy || S.over || S.comboWait || Object.keys(Net.waiters).length;
   if (!canNow) { Net.queue.push(m); return; }
-  if (!fromQueue) { Net.queue = []; Net.stash = {}; }
+  if (!fromQueue) { Net.queue = []; Net.stash = []; }
   const first = !Net.joinedOnce;
   Net.on = true; Net.role = m.role; Net.inLobby = false; Net.joinedOnce = true;
   setHash('join', Net.code); setNetStatus('ok');
@@ -1643,8 +1649,8 @@ function leaveOnline(notify) {
   setTimeout(() => { try { p?.destroy(); } catch { } }, 200);
   if (Net.host && Net.code) try { localStorage.removeItem('foldlock.room.' + Net.code); } catch { }
   clearTimeout(Net.rejoinT);
-  Object.assign(Net, { on: false, host: false, role: null, code: null, peer: null, conn: null, pendingConn: null, queue: [], stash: {}, waiters: {},
-    inLobby: false, joinedOnce: false, started: false, pendingSnap: null, guestTok: null });
+  Object.assign(Net, { on: false, host: false, role: null, code: null, peer: null, conn: null, pendingConn: null, queue: [], stash: [], waiters: {},
+    inLobby: false, joinedOnce: false, started: false, pendingSnap: null, guestTok: null, lastPick: null });
   setHash(null); setNetStatus('off'); netClasses();
   if (!S.started || S.tutorial) return;
   // Resume whatever this phone was waiting on, now as a local two-player game.
