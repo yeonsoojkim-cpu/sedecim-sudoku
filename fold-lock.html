@@ -617,9 +617,15 @@ const S = {
   stage: 0, board: null, turn: 'P1', round: 1, score: 0, stageStartScore: 0,
   untilSpawn: SPAWN_EVERY, shields: 0, pending: [], sel: null, busy: false, over: false,
   hover: null, hoverKey: null, peek: false, bonus: false, tileEls: [], cs: 64, g: 32,
-  seq: 0, rngState: 1, started: false, comboWait: 0, rsel: null, overKind: null,
-  stats: { pops: 0, maxCombo: 0, folds: 0 },
+  seq: 0, rngState: 1, started: false, comboWait: 0, rsel: null, overKind: null, overReason: '', clearBonus: 0,
+  gen: 0, stats: { pops: 0, maxCombo: 0, folds: 0 },
 };
+/* Every board replacement (new stage, tutorial, snapshot) starts a new generation. Animations and
+   end screens await timers and modals; after each await they check the generation and quietly
+   stop if the board they were working on is gone. */
+function newGen() {
+  S.gen++; Net.waiters = {}; flapsEl.innerHTML = ''; closeModal(); wrapEl.classList.remove('shake');
+}
 const boardEl = $('#board'), wrapEl = $('#boardWrap'), tilesEl = $('#tiles'), ghostEl = $('#ghost'), marksEl = $('#marks'), flapsEl = $('#flaps');
 const pos = (el, r, c) => { el.style.left = `calc(var(--cs) * ${c})`; el.style.top = `calc(var(--cs) * ${r})`; return el; };
 const div = (cls, html) => { const d = document.createElement('div'); if (cls) d.className = cls; if (html) d.innerHTML = html; return d; };
@@ -713,7 +719,7 @@ function renderMarks() {
   marksEl.innerHTML = '';
   if (S.untilSpawn !== 1 || S.shields > 0) return;
   for (const p of S.pending) {
-    if (S.board[p.r][p.c] !== EMPTY) continue;
+    if (p.r == null || S.board[p.r][p.c] !== EMPTY) continue;
     const m = pos(div('sp-mark'), p.r, p.c); m.style.setProperty('--c', COLORS[p.v]); marksEl.appendChild(m);
   }
 }
@@ -843,9 +849,10 @@ function setTurn(t, silent) {
   if (S.tutorial && t === 'P2' && S.tstep === 1) tutStep(2);
 }
 function startStage(i, keepScore = true, seed = newSeed()) {
-  endTutorial();
+  newGen(); endTutorial();
   S.stage = i; S.board = parseBoard(STAGES[i].rows); S.rngState = seed; S.started = true;
-  S.round = 1; S.untilSpawn = SPAWN_EVERY; S.shields = 0; S.pending = []; S.bonus = false; S.over = false; S.comboWait = 0; S.overKind = null;
+  S.round = 1; S.untilSpawn = SPAWN_EVERY; S.shields = 0; S.pending = []; S.bonus = false; S.over = false; S.comboWait = 0;
+  S.overKind = null; S.overReason = ''; S.clearBonus = 0;
   if (!keepScore) S.score = 0;
   S.stageStartScore = S.score; S.stats = { pops: 0, maxCombo: 0, folds: 0 };
   setTurn('P1', true);
@@ -865,10 +872,12 @@ function goStage(i, keepScore = true) {
 function pickPending() {
   const empties = [];
   for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (S.board[r][c] === EMPTY) empties.push([r, c]);
+  // Always schedule SPAWN_COUNT tiles. Cells are only a preview: a tile with no free cell yet (r = null)
+  // or whose cell fills up lands on a random free cell when the spawn actually happens.
   S.pending = [];
-  for (let i = 0; i < SPAWN_COUNT && empties.length; i++) {
-    const [r, c] = empties.splice(Math.floor(rand() * empties.length), 1)[0];
-    S.pending.push({ r, c, v: 1 + Math.floor(rand() * 3) });
+  for (let i = 0; i < SPAWN_COUNT; i++) {
+    const cell = empties.length ? empties.splice(Math.floor(rand() * empties.length), 1)[0] : [null, null];
+    S.pending.push({ r: cell[0], c: cell[1], v: 1 + Math.floor(rand() * 3) });
   }
 }
 async function doSpawn() {
@@ -881,7 +890,7 @@ async function doSpawn() {
   const placed = [];
   for (const p of S.pending) {
     let { r, c } = p;
-    if (S.board[r][c] !== EMPTY) {
+    if (r == null || S.board[r][c] !== EMPTY) {
       const empties = [];
       for (let rr = 0; rr < N; rr++) for (let cc = 0; cc < N; cc++) if (S.board[rr][cc] === EMPTY) empties.push([rr, cc]);
       if (!empties.length) break;
@@ -902,28 +911,28 @@ async function doSpawn() {
   await wait(560);
 }
 async function endRound() {
-  setBusy(true);
+  const g = S.gen; setBusy(true);
   S.bonus = false; S.round++; S.untilSpawn--;
-  if (S.untilSpawn <= 0) { await doSpawn(); S.untilSpawn = SPAWN_EVERY; }
+  if (S.untilSpawn <= 0) { await doSpawn(); if (g !== S.gen) return; S.untilSpawn = SPAWN_EVERY; }
   if (S.untilSpawn === 1) pickPending();
   setTurn('P1');
 }
 
 /* ---------- P1: shifter ---------- */
 async function p1Swap(a, c) {
-  setBusy(true); Sound.click(); clearGhost();
+  const g = S.gen; setBusy(true); Sound.click(); clearGhost();
   const cs = S.cs, dx = (c[1] - a[1]) * cs, dy = (c[0] - a[0]) * cs, anims = [];
   const ea = S.tileEls[a[0]][a[1]], ec = S.tileEls[c[0]][c[1]];
   const opt = { duration: 190, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' };
   if (ea) anims.push(anim(ea, [{ transform: 'none' }, { transform: `translate(${dx}px,${dy}px)` }], opt));
   if (ec) anims.push(anim(ec, [{ transform: 'none' }, { transform: `translate(${-dx}px,${-dy}px)` }], opt));
-  await Promise.all(anims);
+  await Promise.all(anims); if (g !== S.gen) return;
   S.board = doSwap(S.board, a, c); S.sel = null; render();
-  await wait(80);
+  await wait(80); if (g !== S.gen) return;
   setTurn('P2');
 }
 async function p1Shift(axis, idx, dir) {
-  setBusy(true); Sound.slide(); clearGhost();
+  const g = S.gen; setBusy(true); Sound.slide(); clearGhost();
   const cs = S.cs, dx = axis === 'R' ? dir * cs : 0, dy = axis === 'C' ? dir * cs : 0, anims = [];
   lineCells(axis, idx).forEach(([r, c], i) => {
     const el = S.tileEls[r][c]; if (!el) return;
@@ -931,12 +940,12 @@ async function p1Shift(axis, idx, dir) {
     anims.push(anim(el, [{ transform: 'none', opacity: 1 }, { transform: `translate(${dx}px,${dy}px)`, opacity: wraps ? 0 : 1 }],
       { duration: 230, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' }));
   });
-  await Promise.all(anims);
+  await Promise.all(anims); if (g !== S.gen) return;
   S.board = doShift(S.board, axis, idx, dir); render();
   const [er, ec] = lineCells(axis, idx)[dir > 0 ? 0 : N - 1];
   const el = S.tileEls[er][ec];
   if (el) await anim(el, [{ transform: `translate(${-dx}px,${-dy}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 200, easing: 'ease-out' });
-  await wait(60);
+  await wait(60); if (g !== S.gen) return;
   setTurn('P2');
 }
 
@@ -974,7 +983,7 @@ function hideSources(plan, hide) {
   for (const p of plan.pairs) { const el = S.tileEls[p.s[0]][p.s[1]]; if (el) el.classList.toggle('hidden', hide); }
 }
 async function blockedFold(plan) {
-  setBusy(true); Sound.buzz();
+  const g = S.gen; setBusy(true); Sound.buzz();
   renderGhost(plan); describePlan(plan);
   const pinned = plan.pairs.some(p => p.type === 'pinblock');
   const F = makeFlap(plan, false); hideSources(plan, true);
@@ -986,13 +995,16 @@ async function blockedFold(plan) {
     { transform: `translateZ(1px) ${rotFor(plan, -2)}`, offset: .75 },
     { transform: `translateZ(1px) ${rotFor(plan, 0)}` },
   ], { duration: 480, easing: 'ease-out' });
-  F.flap.remove(); hideSources(plan, false);
+  F.flap.remove(); if (g !== S.gen) return;
+  hideSources(plan, false);
   const rc = boardEl.getBoundingClientRect();
   floatText(rc.left + rc.width / 2, rc.top + rc.height / 2, pinned ? 'PINNED!' : 'BLOCKED!', '#ff4d6d', 26);
   setBusy(false);
   setTimeout(() => wrapEl.classList.remove('shake'), 500);
 }
+// Resolves true once the fold is committed, or false if the board was replaced mid-animation.
 async function executeFold(plan) {
+  const g = S.gen, gone = () => g !== S.gen;
   setBusy(true); clearGhost(); Sound.whoosh();
   const F = makeFlap(plan, true); hideSources(plan, true);
   const T = deg => ({ transform: `translateZ(1px) ${rotFor(plan, deg)}` });
@@ -1000,6 +1012,7 @@ async function executeFold(plan) {
   F.fs.animate([{ opacity: 0 }, { opacity: .7, offset: .5 }, { opacity: .7 }], { duration: dur, easing: ease, fill: 'forwards' });
   F.bs.animate([{ opacity: .7 }, { opacity: .7, offset: .5 }, { opacity: .05 }], { duration: dur, easing: ease, fill: 'forwards' });
   await anim(F.flap, [T(0), T(180)], { duration: dur, easing: ease, fill: 'forwards' });
+  if (gone()) return false;
   Sound.thump(); flash(boardEl, 'thump');
 
   // pops: the folded tile and the tile beneath burst together; each pop climbs the scale
@@ -1015,6 +1028,7 @@ async function executeFold(plan) {
     const gain = 100 * (i + 1);
     S.score += gain; floatText(x, y - 8, '+' + gain, COLORS[p.sv], 16 + i * 2);
     await wait(i < n - 1 ? 110 : 40);
+    if (gone()) return false;
   }
   if (n >= 3) {
     const rc = boardEl.getBoundingClientRect();
@@ -1022,6 +1036,7 @@ async function executeFold(plan) {
     Sound.combo();
   }
   await wait(n ? 260 : 120);
+  if (gone()) return false;
   if (plan.releases.length) {
     for (const [r, c] of plan.releases) {
       const el = S.tileEls[r][c]; if (el) el.classList.add('releasing');
@@ -1030,6 +1045,7 @@ async function executeFold(plan) {
     }
     Sound.release(); flash($('#pinsBox'), 'bump');
     await wait(420);
+    if (gone()) return false;
   }
   // commit, then the paper unfolds back empty
   S.board = plan.after; render();
@@ -1039,8 +1055,10 @@ async function executeFold(plan) {
   await anim(F.flap, [T(180), T(0)], { duration: 440, easing: 'cubic-bezier(.35,.6,.3,1)', fill: 'forwards' });
   await anim(F.flap, [{ opacity: 1 }, { opacity: 0 }], { duration: 140, fill: 'forwards' });
   F.flap.remove();
+  if (gone()) return false;
   S.stats.pops += n; S.stats.maxCombo = Math.max(S.stats.maxCombo, n); S.stats.folds++;
   updateHUD();
+  return true;
 }
 async function tryFold(plan) {
   if (S.busy || S.over) return;
@@ -1048,35 +1066,53 @@ async function tryFold(plan) {
   if (!plan.tiles) {
     setMsg('접히는 쪽이 비어 있어 접어도 아무 일도 일어나지 않습니다.', 'warn'); flash(wrapEl, 'shake'); Sound.click(); return;
   }
-  await executeFold(plan);
+  const g = S.gen;
+  if (!await executeFold(plan)) return;
   if (countPins(S.board) === 0) return stageClear();
   const n = plan.pops.length;
-  if (n >= 3) return applyComboPick(await chooseCombo(n));
+  if (n >= 3) { const pick = await chooseCombo(n); if (g === S.gen) applyComboPick(pick); return; }
   endRound();
 }
 // The folder (P2) picks the combo reward; online, the other phone waits for that pick.
+// Resolves to the pick, or null if the board was replaced while waiting.
 async function chooseCombo(n) {
-  S.comboWait = n;
+  const g = S.gen;
+  S.comboWait = n; netSave(); // a host reload now resumes at the reward picker, not before the fold
   const card = (v, ic, b, t) => `<div class="choice" ${v ? `data-val="${v}"` : ''}><span class="ic">${ic}</span><b>${b}</b><span>${t}</span></div>`;
   const choices = v => `<div class="choices">${card(v && 'bonus', '⟳', '보너스 턴', '폴더(P2)가 라운드가 끝나기 전에 한 번 더 접습니다.')}${card(v && 'shield', '🛡', '생성 억제', '다음 방해 타일 생성 1회를 막습니다.')}</div>`;
   const title = `<small>SYNERGY COMBO ×${n}</small>시너지 콤보!`;
+  const pickHere = () => modal({ title, html: `한 번의 접기로 <b class="kg">${n}쌍</b>을 터뜨렸습니다. 팀 보상을 고르세요.${choices(true)}`, buttons: [] });
+  if (Net.pendingSnap) hostSend(Net.pendingSnap);
   let pick;
   if (Net.on && Net.role !== 'P2') {
-    if (Net.pendingSnap) hostSend(Net.pendingSnap);
     modal({ title, html: `한 번의 접기로 <b class="kg">${n}쌍</b>을 터뜨렸습니다!${choices(false)}<p class="netwait">⏳ 폴더(P2)가 보상을 고르고 있어요…</p>`, buttons: [] });
-    pick = (await netAwait('combo')).pick; closeModal();
+    // only the pick for this exact fold counts (both phones share S.seq; a late pick from an older combo is ignored)
+    const m = await netAwait('combo', m => m.seq === S.seq);
+    if (g !== S.gen) return null;
+    if (m.local) pick = await pickHere(); // the partner left: choose on this phone
+    else { pick = m.pick; closeModal(); }
   } else {
-    if (Net.pendingSnap) hostSend(Net.pendingSnap);
-    pick = await modal({ title, html: `한 번의 접기로 <b class="kg">${n}쌍</b>을 터뜨렸습니다. 팀 보상을 고르세요.${choices(true)}`, buttons: [] });
-    if (Net.on) Net.send({ t: 'combo', pick });
+    // Already picked for this fold (a snapshot reopened the picker, e.g. after a reconnect)? Re-send that
+    // pick instead of asking again, so the two phones can never end up with different rewards.
+    // Keyed by the whole post-fold state, not just seq: after a host rollback the same seq can be a different fold.
+    const key = stateKey();
+    const prev = Net.on && Net.lastPick && Net.lastPick.key === key ? Net.lastPick.pick : null;
+    pick = prev || await pickHere();
+    if (Net.on && g === S.gen) { Net.lastPick = { key, pick }; Net.send({ t: 'combo', pick, seq: S.seq }); }
   }
+  if (g !== S.gen) return null;
   S.comboWait = 0;
   return pick;
 }
 async function applyComboPick(pick) {
+  if (pick == null) return;
+  const g = S.gen;
   if (pick === 'bonus') {
     S.bonus = true; setTurn('P2');
-    if (!legalFolds(S.board).length) { setBusy(true); setMsg('보너스 턴이지만 접을 수 있는 선이 없습니다.', 'warn'); await wait(900); return endRound(); }
+    if (!legalFolds(S.board).length) {
+      setBusy(true); setMsg('보너스 턴이지만 접을 수 있는 선이 없습니다.', 'warn');
+      await wait(900); if (g === S.gen) endRound(); return;
+    }
     return;
   }
   S.shields++; Sound.shield(); updateHUD(); renderMarks();
@@ -1086,35 +1122,52 @@ async function applyComboPick(pick) {
 /* ---------- end states ---------- */
 async function stageClear() {
   if (S.tutorial) return tutorialDone();
+  const g = S.gen;
   S.over = true; S.overKind = 'clear'; setBusy(true);
-  const bonus = 1000 + Math.max(0, 12 - S.round) * 150;
-  S.score += bonus; updateHUD();
+  S.clearBonus = 1000 + Math.max(0, 12 - S.round) * 150;
+  S.score += S.clearBonus; updateHUD();
+  netSave(); // before the pause, so a host reload lands on this clear screen
   Sound.clear(); FX.confetti(); banner('UNLOCKED', '모든 고정 핀 해제', 'var(--gold)');
   await wait(1100);
-  netSave();
-  const last = S.stage === STAGES.length - 1;
-  const title = last ? '<small>ALL STAGES CLEAR</small>완벽한 접기!' : `<small>STAGE ${S.stage + 1} CLEAR</small>${STAGES[S.stage].name} 해제`;
-  const html = (last ? '다섯 개의 판을 모두 풀었습니다. 시프터와 폴더의 호흡이 완벽했어요.' : '모든 고정 핀이 풀렸습니다!') +
-      `<div class="statgrid"><div><b>${S.round}</b>라운드</div><div><b>${S.stats.pops}</b>터뜨린 쌍</div><div><b>×${S.stats.maxCombo}</b>최대 콤보</div></div>
-       <div class="statgrid"><div><b>+${bonus.toLocaleString()}</b>클리어 보너스</div><div style="grid-column:span 2"><b>${S.score.toLocaleString()}</b>총점</div></div>`;
-  if (Net.on && !Net.host) return waitHostDecision(title, html);
-  const v = await modal({ title, html,
-    buttons: last ? [{ label: '처음부터 다시', value: 'restart', cls: 'primary big' }] : [{ label: '↺ 다시 하기', value: 'retry' }, { label: '다음 스테이지 ▶', value: 'next', cls: 'primary big' }],
-  });
-  if (v === 'next') goStage(S.stage + 1);
-  else if (v === 'retry') restartStage();
-  else goStage(0, false);
+  if (g === S.gen) endDecision();
 }
 async function gameOver(reason) {
-  S.over = true; S.overKind = 'lost'; setBusy(true); Sound.over();
+  const g = S.gen;
+  S.over = true; S.overKind = 'lost'; S.overReason = reason; setBusy(true); Sound.over();
   flash(wrapEl, 'shake'); flash($('#redFlash'), 'on');
   netSave();
   await wait(600);
-  const title = '<small>GAME OVER</small>판이 잠겼습니다';
-  const html = `${reason}<div class="statgrid"><div><b>${countPins(S.board)}</b>남은 핀</div><div><b>${S.round}</b>라운드</div><div><b>${S.score.toLocaleString()}</b>점수</div></div>`;
+  if (g === S.gen) endDecision();
+}
+// The end screen for the current S.over state. Built from state alone, so a reload or a snapshot can rebuild it.
+function endCard() {
+  if (S.overKind === 'clear') {
+    const last = S.stage === STAGES.length - 1;
+    return { last,
+      title: last ? '<small>ALL STAGES CLEAR</small>완벽한 접기!' : `<small>STAGE ${S.stage + 1} CLEAR</small>${STAGES[S.stage].name} 해제`,
+      html: (last ? '다섯 개의 판을 모두 풀었습니다. 시프터와 폴더의 호흡이 완벽했어요.' : '모든 고정 핀이 풀렸습니다!') +
+        `<div class="statgrid"><div><b>${S.round}</b>라운드</div><div><b>${S.stats.pops}</b>터뜨린 쌍</div><div><b>×${S.stats.maxCombo}</b>최대 콤보</div></div>
+         <div class="statgrid"><div><b>+${(S.clearBonus || 0).toLocaleString()}</b>클리어 보너스</div><div style="grid-column:span 2"><b>${S.score.toLocaleString()}</b>총점</div></div>` };
+  }
+  return { title: '<small>GAME OVER</small>판이 잠겼습니다',
+    html: `${S.overReason || '더 이상 접을 수 없습니다.'}<div class="statgrid"><div><b>${countPins(S.board)}</b>남은 핀</div><div><b>${S.round}</b>라운드</div><div><b>${S.score.toLocaleString()}</b>점수</div></div>` };
+}
+// Show the end screen and act on the choice. Online, only the host chooses; the guest waits for its 'stage' message.
+async function endDecision() {
+  const g = S.gen, { title, html, last } = endCard();
   if (Net.on && !Net.host) return waitHostDecision(title, html);
+  if (S.overKind === 'clear') {
+    const v = await modal({ title, html,
+      buttons: last ? [{ label: '처음부터 다시', value: 'restart', cls: 'primary big' }] : [{ label: '↺ 다시 하기', value: 'retry' }, { label: '다음 스테이지 ▶', value: 'next', cls: 'primary big' }],
+    });
+    if (g !== S.gen) return;
+    if (v === 'next') goStage(S.stage + 1);
+    else if (v === 'retry') restartStage();
+    else goStage(0, false);
+    return;
+  }
   await modal({ title, html, buttons: [{ label: '↺ 스테이지 다시', value: 'retry', cls: 'primary big' }] });
-  restartStage();
+  if (g === S.gen) restartStage();
 }
 
 /* ---------- modal ---------- */
@@ -1189,6 +1242,7 @@ const TSTEPS = [
 ];
 function startTutorial() {
   if (Net.on) return;
+  newGen();
   S.tutorial = true; S.tstep = -1; S.started = true; S.rngState = newSeed();
   S.board = parseBoard(TUT_ROWS);
   S.round = 1; S.untilSpawn = SPAWN_EVERY; S.shields = 0; S.pending = []; S.bonus = false; S.over = false;
@@ -1223,16 +1277,23 @@ function renderTutSpot() {
   }
 }
 function tutOnHover(key) {
-  if (S.tstep === 2 && key === 'V4B') setTimeout(() => { if (S.tutorial && S.tstep === 2) tutStep(3); }, 700);
+  if (S.tstep === 2 && key === 'V4B') setTimeout(() => {
+    if (!S.tutorial || S.tstep !== 2) return;
+    tutStep(3);
+    // the player may already be on the 2nd line (fast taps): don't make them leave and come back
+    if (S.armKey === 'V2A' || S.hoverKey === 'V2A') tutStep(4);
+  }, 700);
   else if (S.tstep === 3 && key === 'V2A') tutStep(4);
 }
 function tutNudge(text) { flash($('.coach-card'), 'nudge'); Sound.click(); if (text) setMsg(text, 'warn'); }
 async function tutorialDone() {
+  const g = S.gen;
   S.over = true; setBusy(true);
   try { localStorage.setItem('foldlock.tutorial', 'done'); } catch { }
   $('#tut').innerHTML = '';
   Sound.clear(); FX.confetti(); banner('TUTORIAL CLEAR', '핀 2개 해제', 'var(--gold)');
   await wait(1100);
+  if (g !== S.gen) return;
   const v = await modal({
     title: '<small>TUTORIAL CLEAR</small>이제 실전입니다!',
     html: `기본기는 끝! 실전에서는 여기에 몇 가지가 더해져요.<ul>
@@ -1258,10 +1319,10 @@ $('#coachSkip').onclick = () => { if (S.busy) return; Sound.init(); Sound.click(
    ===================================================================== */
 const PEER_SRC = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js';
 const PEER_SRI = 'sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu';
-const PROTO = 1, ID_PREFIX = 'foldlock-v1-', CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const PROTO = 2, ID_PREFIX = 'foldlock-v1-', CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const Net = {
   on: false, host: false, role: null, code: null, peer: null, conn: null, pendingConn: null,
-  queue: [], stash: {}, waiters: {}, inLobby: false, joinedOnce: false, started: false,
+  queue: [], stash: [], waiters: {}, inLobby: false, joinedOnce: false, started: false,
   pendingSnap: null, status: 'off', lastSeen: 0, rejoinT: null, hostTries: 0, startStageIdx: 0, loading: null,
   send(m) { try { if (this.conn && this.conn.open) this.conn.send(m); } catch (e) { console.warn('send failed', e); } },
 };
@@ -1274,7 +1335,7 @@ function stateKey() { return [S.seq, S.stage, S.turn, S.round, S.untilSpawn, S.s
 function snapshot() {
   return { stage: S.stage, board: S.board, turn: S.turn, round: S.round, score: S.score, stageStartScore: S.stageStartScore,
     untilSpawn: S.untilSpawn, shields: S.shields, pending: S.pending, bonus: S.bonus, over: S.over, overKind: S.overKind,
-    rng: S.rngState, seq: S.seq, stats: S.stats, comboWait: S.comboWait || 0 };
+    rng: S.rngState, seq: S.seq, stats: S.stats, comboWait: S.comboWait || 0, overReason: S.overReason || '', clearBonus: S.clearBonus || 0 };
 }
 function syncView() {
   document.body.classList.toggle('turn-P1', S.turn === 'P1'); document.body.classList.toggle('turn-P2', S.turn === 'P2');
@@ -1287,19 +1348,25 @@ function netClasses() {
   updateHUD();
 }
 function applySnapshot(s) {
-  closeModal(); endTutorial(); Net.waiters = {};
+  newGen(); endTutorial();
   Object.assign(S, { stage: s.stage, board: cloneB(s.board), turn: s.turn, round: s.round, score: s.score, stageStartScore: s.stageStartScore,
     untilSpawn: s.untilSpawn, shields: s.shields, pending: s.pending.map(p => ({ ...p })), bonus: s.bonus, rngState: s.rng, seq: s.seq,
-    stats: { ...s.stats }, over: false, overKind: s.overKind || null, comboWait: 0, started: true, sel: null });
-  if (s.over && !Net.host) { syncView(); S.over = true; setBusy(true); waitHostDecision(); return; }
+    stats: { ...s.stats }, over: false, overKind: s.overKind || null, overReason: s.overReason || '', clearBonus: s.clearBonus || 0,
+    comboWait: 0, started: true, sel: null });
+  // a finished board reopens its real end screen: the host's with buttons, the guest's waiting for the host
+  if (s.over) { syncView(); S.over = true; setBusy(true); endDecision(); return; }
   setTurn(S.turn, true);
   if (s.comboWait) { setBusy(true); chooseCombo(s.comboWait).then(applyComboPick); }
 }
 function applyStageMsg(m) { S.score = m.score; startStage(m.i, true, m.seed); }
 async function waitHostDecision(title, html) {
+  const g = S.gen;
   modal({ title: title || '<small>ONLINE</small>잠시만요', html: (html || '') + '<p class="netwait">⏳ 방장이 다음 진행을 고르고 있어요…</p>', buttons: [] });
   const m = await netAwait('stage');
-  closeModal(); applyStageMsg(m);
+  if (g !== S.gen) return;
+  closeModal();
+  if (m.local) return endDecision(); // the host left: decide on this phone
+  applyStageMsg(m);
 }
 
 /* ---- actions ---- */
@@ -1334,20 +1401,34 @@ function showRemoteHover(m) {
 }
 
 /* ---- message routing ---- */
-function deliver(m) { const w = Net.waiters[m.t]; if (w) { delete Net.waiters[m.t]; w(m); } else Net.stash[m.t] = m; }
-function netAwait(kind) {
-  if (Net.stash[kind]) { const m = Net.stash[kind]; delete Net.stash[kind]; return Promise.resolve(m); }
-  const qi = Net.queue.findIndex(m => m.t === kind);
+// Waiters are { res, accept }: accept filters out stale messages (e.g. a combo pick for another fold).
+// leaveOnline() resolves them with { local: true } so the waiting screen can carry on offline.
+function deliver(m) {
+  const w = Net.waiters[m.t];
+  if (!w || (w.accept && !w.accept(m))) {
+    // keep it for a later wait: a lagging phone can receive picks for two combos before reaching the first
+    Net.stash.push(m); if (Net.stash.length > 8) Net.stash.shift(); return;
+  }
+  delete Net.waiters[m.t]; w.res(m);
+}
+function netAwait(kind, accept) {
+  const ok = m => !accept || accept(m);
+  const si = Net.stash.findIndex(m => m.t === kind && ok(m));
+  if (si >= 0) return Promise.resolve(Net.stash.splice(si, 1)[0]);
+  const qi = Net.queue.findIndex(m => m.t === kind && ok(m));
   if (qi >= 0) return Promise.resolve(Net.queue.splice(qi, 1)[0]);
-  return new Promise(res => { Net.waiters[kind] = res; });
+  // state that arrived while we were animating (e.g. a reconnect welcome) may already answer this wait
+  return new Promise(res => { Net.waiters[kind] = { res, accept }; queueMicrotask(pump); });
 }
 function onNetMessage(conn, m) {
-  if (conn !== Net.conn || !m || typeof m !== 'object') return;
+  if (!m || typeof m !== 'object') return;
+  // the host hears a new channel only through its hello, until onHello accepts it as the guest
+  if (conn !== Net.conn) { if (Net.host && m.t === 'hello') onHello(m, conn); return; }
   Net.lastSeen = Date.now();
   switch (m.t) {
     case 'ping': Net.send({ t: 'pong' }); return;
     case 'pong': return;
-    case 'hello': if (Net.host) onHello(m); return;
+    case 'hello': if (Net.host) onHello(m, conn); return;
     case 'welcome': if (!Net.host) onWelcome(m, false); return;
     case 'bye': return onBye(m);
     case 'hover': return showRemoteHover(m);
@@ -1357,13 +1438,19 @@ function onNetMessage(conn, m) {
   }
   Net.queue.push(m); pump();
 }
+const AUTH = new Set(['snap', 'welcome', 'stage']); // messages that replace the whole board
 function pump() {
   while (Net.queue.length) {
-    const m = Net.queue[0];
     const settled = !S.busy && !modalResolve;
-    const sync = m.t === 'snap' || m.t === 'welcome' || m.t === 'stage';
-    if (!(settled || (sync && (S.over || Object.keys(Net.waiters).length)))) break;
-    Net.queue.shift();
+    if (!settled) {
+      // Mid-animation only an authoritative state may cut in, and only while we're stuck waiting on
+      // the network or an end screen. The newest one wins; anything queued before it is obsolete.
+      if (!(S.over || S.comboWait || Object.keys(Net.waiters).length)) break;
+      let last = -1; Net.queue.forEach((q, i) => { if (AUTH.has(q.t)) last = i; });
+      if (last < 0) break;
+      Net.queue.splice(0, last);
+    }
+    const m = Net.queue.shift();
     switch (m.t) {
       case 'act':
         if (m.pre !== stateKey()) { console.warn('desync; resyncing'); if (Net.host) hostSend('snap'); else Net.send({ t: 'needsync' }); break; }
@@ -1426,11 +1513,23 @@ function loadPeerJS() {
     document.head.appendChild(sc);
   });
 }
+// One id per browser tab (kept across reloads of that tab), so the host can tell
+// "my guest reconnecting" from "someone else opening the same invite".
+function guestToken() {
+  const make = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+  try { let t = sessionStorage.getItem('foldlock.tok'); if (!t) sessionStorage.setItem('foldlock.tok', t = make()); return t; }
+  catch { return Net.tokMem ||= make(); }
+}
 function attachConn(conn) {
   conn.on('open', () => {
+    if (Net.host) {
+      // provisional until its hello is accepted; a channel that never says hello is dropped
+      setTimeout(() => { if (conn !== Net.conn) try { conn.close(); } catch { } }, 8000);
+      return;
+    }
     if (Net.conn && Net.conn !== conn) { const old = Net.conn; Net.conn = null; try { old.close(); } catch { } }
     Net.conn = conn; Net.pendingConn = null; Net.lastSeen = Date.now(); clearTimeout(Net.rejoinT);
-    if (!Net.host) conn.send({ t: 'hello', v: PROTO });
+    conn.send({ t: 'hello', v: PROTO, tok: guestToken() });
   });
   conn.on('data', m => onNetMessage(conn, m));
   conn.on('close', () => { if (Net.conn === conn) { Net.conn = null; onLinkLost(); } });
@@ -1456,8 +1555,20 @@ function startHosting(code, resume) {
     console.warn('peer error', err.type, err);
   });
 }
-function onHello(m) {
-  if (m.v !== PROTO) { Net.send({ t: 'bye', reason: 'version' }); return; }
+function onHello(m, conn) {
+  const refuse = reason => { try { conn.send({ t: 'bye', reason }); } catch { } setTimeout(() => { try { conn.close(); } catch { } }, 400); };
+  if (m.v !== PROTO) return refuse('version');
+  const cur = Net.conn;
+  if (cur && cur !== conn) {
+    const live = cur.open && Date.now() - Net.lastSeen < 10000;
+    // a second phone/tab while my guest is still here: turn it away instead of swapping back and forth
+    if (live && m.tok !== Net.guestTok) return refuse('full');
+    // my guest again (reload, or a duplicated tab), or the old link is dead: hand over, and tell the old one to stop retrying
+    Net.conn = null;
+    try { cur.send({ t: 'bye', reason: 'replaced' }); } catch { }
+    setTimeout(() => { try { cur.close(); } catch { } }, 400);
+  }
+  Net.conn = conn; Net.guestTok = m.tok; Net.lastSeen = Date.now();
   const first = !Net.started;
   Net.on = true;
   if (first) {
@@ -1504,9 +1615,9 @@ function rejoin() {
 }
 function onWelcome(m, fromQueue) {
   if (m.v !== PROTO) return netFatal('상대와 게임 버전이 달라요. 두 폰 모두 페이지를 새로고침해 주세요.');
-  const canNow = fromQueue || Net.inLobby || !S.busy || S.over || Object.keys(Net.waiters).length;
+  const canNow = fromQueue || Net.inLobby || !S.busy || S.over || S.comboWait || Object.keys(Net.waiters).length;
   if (!canNow) { Net.queue.push(m); return; }
-  if (!fromQueue) { Net.queue = []; Net.stash = {}; }
+  if (!fromQueue) { Net.queue = []; Net.stash = []; }
   const first = !Net.joinedOnce;
   Net.on = true; Net.role = m.role; Net.inLobby = false; Net.joinedOnce = true;
   setHash('join', Net.code); setNetStatus('ok');
@@ -1519,10 +1630,16 @@ function onLinkLost() {
   if (!Net.host) scheduleRejoin(1200);
 }
 function onBye(m) {
-  const why = m.reason === 'version' ? '상대와 게임 버전이 달라요. 두 폰 모두 새로고침해 주세요.' : '상대가 온라인 게임을 나갔어요.';
+  const why = {
+    version: '상대와 게임 버전이 달라요. 두 폰 모두 새로고침해 주세요.',
+    full: '이 방에는 이미 다른 참가자가 있어요.',
+    replaced: '다른 창에서 같은 방에 다시 들어와서, 이 화면의 연결은 넘겨졌어요.',
+  }[m.reason] || '상대가 온라인 게임을 나갔어요.';
+  if (!Net.host && Net.inLobby && !Net.joinedOnce) return joinFailed(why);
+  // No modal here: leaveOnline may have just reopened a reward picker or end screen on this phone.
   leaveOnline(false);
-  modal({ title: '<small>ONLINE</small>연결 종료', html: `${why}<p class="note">지금 판은 이 휴대폰에서 둘이 번갈아 이어서 할 수 있어요.</p>`, buttons: [{ label: '확인', value: 'ok', cls: 'primary big' }] })
-    .then(() => { if (!S.over) setTurn(S.turn, true); });
+  banner('연결 종료', '이 폰에서 이어서 할 수 있어요', '#ff9aa8');
+  setMsg(`📴 ${why} 지금 판은 이 휴대폰에서 둘이 번갈아 이어서 할 수 있어요.`, 'warn');
 }
 function netFatal(text) {
   leaveOnline(false);
@@ -1530,14 +1647,18 @@ function netFatal(text) {
 }
 function leaveOnline(notify) {
   if (notify && linkOpen()) Net.send({ t: 'bye' });
-  const p = Net.peer;
+  const p = Net.peer, waiters = Net.waiters;
   setTimeout(() => { try { p?.destroy(); } catch { } }, 200);
   if (Net.host && Net.code) try { localStorage.removeItem('foldlock.room.' + Net.code); } catch { }
   clearTimeout(Net.rejoinT);
-  Object.assign(Net, { on: false, host: false, role: null, code: null, peer: null, conn: null, pendingConn: null, queue: [], stash: {}, waiters: {},
-    inLobby: false, joinedOnce: false, started: false, pendingSnap: null });
+  Object.assign(Net, { on: false, host: false, role: null, code: null, peer: null, conn: null, pendingConn: null, queue: [], stash: [], waiters: {},
+    inLobby: false, joinedOnce: false, started: false, pendingSnap: null, guestTok: null, lastPick: null });
   setHash(null); setNetStatus('off'); netClasses();
-  if (!S.busy && S.started) { if (S.over) restartStage(); else setTurn(S.turn, true); }
+  if (!S.started || S.tutorial) return;
+  // Resume whatever this phone was waiting on, now as a local two-player game.
+  if (waiters.combo) return waiters.combo.res({ t: 'combo', local: true }); // pick the reward here
+  if (waiters.stage) return waiters.stage.res({ t: 'stage', local: true }); // end screen with buttons
+  if (!S.busy && !S.over) setTurn(S.turn, true); // an animation still running finishes by itself
 }
 setInterval(() => {
   if (!Net.conn) return;
@@ -1656,9 +1777,7 @@ function resumeHost(code) {
   try { saved = JSON.parse(localStorage.getItem('foldlock.room.' + code)); } catch { }
   if (!saved || Date.now() - saved.at > 6 * 3600e3) return false;
   Object.assign(Net, { on: true, host: true, role: saved.role, code, started: true });
-  const s = saved.snap;
-  if (s.over) { S.score = s.overKind === 'clear' ? s.score : s.stageStartScore; startStage(s.overKind === 'clear' ? (s.stage + 1) % STAGES.length : s.stage, true); }
-  else applySnapshot(s);
+  applySnapshot(saved.snap); // an end screen or reward picker comes back as it was
   loadPeerJS().then(() => startHosting(code, true), () => netFatal('연결 모듈을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.'));
   setNetStatus('connecting');
   return true;
@@ -1718,6 +1837,7 @@ function disarm(quiet) {
 function confirmFold() {
   if (!S.armKey || !canFoldNow()) return;
   const key = S.armKey;
+  if (S.tutorial) tutOnHover(key); // catch up a tutorial step that fast taps skipped past
   if (!tutFoldAllowed(key)) return tutNudge('튜토리얼에서는 반짝이는 선을 사용해 주세요.');
   const p = planFold(S.board, key[0], +key[1], key[2]);
   if (!p.legal) { flash(wrapEl, 'shake'); Sound.click(); return; }
