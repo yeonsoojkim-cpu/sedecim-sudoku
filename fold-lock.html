@@ -1094,9 +1094,11 @@ async function chooseCombo(n) {
   } else {
     // Already picked for this fold (a snapshot reopened the picker, e.g. after a reconnect)? Re-send that
     // pick instead of asking again, so the two phones can never end up with different rewards.
-    const prev = Net.on && Net.lastPick && Net.lastPick.seq === S.seq ? Net.lastPick.pick : null;
+    // Keyed by the whole post-fold state, not just seq: after a host rollback the same seq can be a different fold.
+    const key = stateKey();
+    const prev = Net.on && Net.lastPick && Net.lastPick.key === key ? Net.lastPick.pick : null;
     pick = prev || await pickHere();
-    if (Net.on && g === S.gen) { Net.lastPick = { seq: S.seq, pick }; Net.send({ t: 'combo', pick, seq: S.seq }); }
+    if (Net.on && g === S.gen) { Net.lastPick = { key, pick }; Net.send({ t: 'combo', pick, seq: S.seq }); }
   }
   if (g !== S.gen) return null;
   S.comboWait = 0;
